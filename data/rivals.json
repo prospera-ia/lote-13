@@ -1,0 +1,41 @@
+{
+  "_comment": "Rivais do leilão (protótipo). budget = dinheiro por dia. specialty_tags = perfis de dono que o rival conhece bem. accuracy = erro máximo da estimativa (0.2 = até 20% para mais ou para menos). max_share = fração da estimativa que o rival aceita pagar. min_estimate = só entra se achar que o lote vale pelo menos isso. eagerness = chance de dar lance a cada momento do leilão. tell_high/tell_low = sinais que o jogador vê ao espiar.",
+  "rivals": [
+    {
+      "id": "earl", "name": "Earl, o colecionador rico", "style": "collector",
+      "budget": 5000, "specialty_tags": ["musician"],
+      "accuracy_specialty": 0.1, "accuracy_other": 0.6,
+      "max_share_specialty": 0.95, "max_share_other": 0.3,
+      "min_estimate": 0, "eagerness": 0.5,
+      "tell_high": "Earl fica um bom tempo olhando e ajeita o chapéu.",
+      "tell_low": "Earl boceja e olha o relógio."
+    },
+    {
+      "id": "vic", "name": "Vic, o blefador", "style": "bluffer",
+      "budget": 2000, "specialty_tags": [],
+      "accuracy_specialty": 0.5, "accuracy_other": 0.5,
+      "max_share_specialty": 0.55, "max_share_other": 0.55,
+      "min_estimate": 0, "eagerness": 0.9,
+      "tell_high": "Vic esfrega as mãos e fala alto: \"Esse é meu!\"",
+      "tell_low": "Vic esfrega as mãos e fala alto: \"Esse é meu!\""
+    },
+    {
+      "id": "rosa", "name": "Rosa, a revendedora esperta", "style": "smart",
+      "budget": 4000, "specialty_tags": ["toy_collector", "musician", "mechanic"],
+      "accuracy_specialty": 0.25, "accuracy_other": 0.25,
+      "max_share_specialty": 0.75, "max_share_other": 0.75,
+      "min_estimate": 1200, "eagerness": 0.6,
+      "tell_high": "Rosa anota alguma coisa no caderninho, sem levantar os olhos.",
+      "tell_low": "Rosa guarda o caderninho no bolso."
+    },
+    {
+      "id": "duke", "name": "Duke, o mecânico aposentado", "style": "specialist",
+      "budget": 3000, "specialty_tags": ["mechanic"],
+      "accuracy_specialty": 0.15, "accuracy_other": 0.5,
+      "max_share_specialty": 0.85, "max_share_other": 0.45,
+      "min_estimate": 0, "eagerness": 0.6,
+      "tell_high": "Duke se agacha para ver melhor o fundo do depósito.",
+      "tell_low": "Duke cruza os braços e balança a cabeça."
+    }
+  ]
+}

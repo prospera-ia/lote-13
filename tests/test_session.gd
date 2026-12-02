@@ -1,0 +1,82 @@
+extends "res://tests/test_base.gd"
+## Testes do ciclo do dia: espiar, leiloar, abrir e passar para o próximo lote.
+
+const ItemDB := preload("res://scripts/core/item_db.gd")
+const JsonData := preload("res://scripts/core/json_data.gd")
+const GameSession := preload("res://scripts/core/game_session.gd")
+const Auction := preload("res://scripts/core/auction.gd")
+
+
+func _make_session(seed_value: int = 1):
+	var db = ItemDB.new()
+	db.load_from()
+	return GameSession.new(db, JsonData.read("res://data/auction.json"), JsonData.read("res://data/rivals.json"),
+		JsonData.read("res://data/rarities.json"), seed_value)
+
+
+## Faz o jogador ganhar: dá lance sempre que perder a liderança.
+func _win_auction(session) -> void:
+	var a = session.start_auction()
+	for i in 1000:
+		if a.finished:
+			break
+		if a.leader != Auction.PLAYER:
+			a.player_bid(1000000)
+		a.tick()
+
+
+func test_same_seed_same_day() -> void:
+	var a = _make_session(5)
+	var b = _make_session(5)
+	check_eq(a.prepare_lot()["total_value"], b.prepare_lot()["total_value"], "Mesma partida deve gerar o mesmo lote")
+
+
+func test_peek_shows_real_items_and_tells() -> void:
+	var s = _make_session(6)
+	var lot: Dictionary = s.prepare_lot()
+	check_eq(lot["visible_items"].size(), 2, "A espiada deve mostrar 2 itens")
+	for item in lot["visible_items"]:
+		check(item in lot["items"], "Item visto pela porta deve estar no lote")
+	check_eq(lot["tells"].size(), s.rivals.size(), "Cada rival deve dar um sinal")
+	check(not lot["hints"].is_empty(), "Deve haver pistas do dono")
+
+
+func test_buying_and_opening_moves_money() -> void:
+	var s = _make_session(7)
+	s.money = 1000000
+	var lot: Dictionary = s.prepare_lot()
+	_win_auction(s)
+	check(s.player_won(), "O jogador deveria ter ganhado")
+	var paid: int = s.auction.price
+	s.settle_auction()
+	check_eq(s.money, 1000000 - paid, "O lance deve sair do dinheiro do jogador")
+	var steps: Array = s.open_lot()
+	check_eq(steps.size(), lot["items"].size(), "A abertura deve mostrar todos os itens")
+	check_eq(s.money, 1000000 - paid + int(lot["total_value"]), "Os itens devem ser vendidos pelo valor do lote (provisório)")
+
+
+func test_luck_counts_only_opened_lots() -> void:
+	var s = _make_session(8)
+	for i in 4:
+		s.prepare_lot()
+		var a = s.start_auction()
+		a.run_to_end()  # o jogador não participa
+		s.settle_auction()
+		s.advance_lot()
+	check_eq(s.luck.dry_streak, 0, "Lotes que o jogador não abriu não mexem na proteção contra azar")
+
+
+func test_day_ends_and_rivals_recover_budget() -> void:
+	var s = _make_session(9)
+	var per_day := int(s.config["lots_per_day"])
+	for i in per_day:
+		check(not s.is_day_over(), "O dia não deve acabar antes do lote %d" % (i + 1))
+		s.prepare_lot()
+		s.start_auction().run_to_end()
+		s.settle_auction()
+		s.advance_lot()
+	check(s.is_day_over(), "O dia deve acabar depois de %d lotes" % per_day)
+	s.start_next_day()
+	check_eq(s.day, 2, "Deve começar o dia 2")
+	for r in s.rivals:
+		check_eq(r.budget_left, int(r.data["budget"]), "Orçamento de %s deve voltar no dia seguinte" % r.id())

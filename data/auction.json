@@ -1,0 +1,15 @@
+{
+  "_comment": "Regras do leilão e do dia (protótipo). Valores em dólares. increments: o lance mínimo sobe conforme o preço (até 'below', o passo é 'step'). quiet_ticks_to_sell = quantas batidas sem lance até o 'vendido' (dou-lhe uma, duas, três). tell_high_bid = acima deste lance máximo o rival mostra o sinal de interesse.",
+  "start_money": 2000,
+  "lots_per_day": 4,
+  "start_price": 100,
+  "peek_seconds": 60,
+  "peek_visible_items": 2,
+  "quiet_ticks_to_sell": 3,
+  "tell_high_bid": 800,
+  "increments": [
+    {"below": 500, "step": 25},
+    {"below": 2000, "step": 50},
+    {"below": 1000000000, "step": 100}
+  ]
+}

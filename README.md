@@ -8,12 +8,24 @@ Simulador de leilão de depósitos em primeira pessoa, com mistério e terror le
 
 1. Instale o [Godot 4.7](https://godotengine.org/download) (versão padrão, não a .NET).
 2. No Godot, clique em **Importar** e escolha o arquivo `project.godot` desta pasta.
-3. Aperte **F5** para rodar. A cena provisória mostra um lote gerado; aperte **Espaço** para abrir outro.
+3. Aperte **F5** para rodar.
+
+## Como jogar o protótipo (fase 1)
+
+Visual provisório, com caixas coloridas no lugar da arte. Cada dia tem 4 depósitos:
+
+1. **Espiar:** a porta sobe e você tem 60 segundos para olhar de fora. Veja as pistas do dono, os 2 itens que a lanterna mostra, quantos volumes há e como cada rival reage.
+2. **Leilão:** **Espaço** dá lance; **Esc** desiste. Depois de "dou-lhe uma, duas, três" sem lance, o lote é vendido.
+3. **Abertura:** se ganhou, **Espaço** abre cada caixa. Quanto mais raro o item, mais longo o suspense e mais forte o brilho. Se um rival levou, você vê o que tinha dentro.
+4. **Fim do dia:** resumo de quem comprou o quê, por quanto, e quanto valia.
+
+Rivais: Earl paga caro por coisas de músico; Vic sempre faz cena, mas desiste cedo; Rosa só entra quando o lote é bom; Duke entende de mecânica.
 
 ## Como rodar os testes
 
 ```
 godot --headless --path . -s tests/run_tests.gd
+godot --headless --path . -s tests/smoke_scene.gd
 ```
 
 Os testes também rodam sozinhos no GitHub a cada mudança (aba **Actions**).
