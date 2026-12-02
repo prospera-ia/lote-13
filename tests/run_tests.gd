@@ -9,6 +9,7 @@ const TEST_FILES := [
 	"res://tests/test_auction.gd",
 	"res://tests/test_reveal.gd",
 	"res://tests/test_session.gd",
+	"res://tests/test_audio.gd",
 	"res://tests/test_economy.gd",
 ]
 
