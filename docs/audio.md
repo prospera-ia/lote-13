@@ -1,6 +1,6 @@
 # Áudio do Lote 13
 
-Identidade sonora completa e proposta de produção: ver o doc "Lote 13: identidade sonora" (link no README quando publicado) e a seção "Trilha sonora e áudio" do design. Este arquivo explica **como o áudio funciona no código**.
+Identidade sonora completa e proposta de produção: doc [Lote 13: identidade sonora](https://claude.ai/artifact/MWgkYHrre2dkuVnpZ7Ug9B); sons provisórios para ouvir: [Sons do Lote 13](https://claude.ai/artifact/Q6td6yjZ2snupSdExJBfLu) e a seção "Trilha sonora e áudio" do design. Este arquivo explica **como o áudio funciona no código**.
 
 ## Peças
 
