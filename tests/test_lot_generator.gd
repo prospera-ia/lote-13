@@ -87,3 +87,26 @@ func test_pity_increases_rare_rate() -> void:
 		if b["has_rare_or_better"]:
 			rare_with += 1
 	check(rare_with > rare_without, "Com proteção máxima deve sair mais raro (%d vs %d)" % [rare_with, rare_without])
+
+
+func test_every_profile_has_variety() -> void:
+	# Cada perfil precisa de itens próprios suficientes para os lotes não repetirem tudo,
+	# e de pelo menos um épico, para a raridade alta ter cara de dono.
+	var db = ItemDB.new()
+	db.load_from()
+	for profile_id in db.profiles:
+		for tag in db.get_profile(profile_id)["tags"]:
+			var commons := 0
+			var has_epic := false
+			for item in db.items_with_tag(tag):
+				if item["rarity"] == "common":
+					commons += 1
+				if item["rarity"] == "epic":
+					has_epic = true
+			check(commons >= 5, "Perfil %s tem só %d itens comuns próprios" % [profile_id, commons])
+			check(has_epic, "Perfil %s não tem item épico" % profile_id)
+	var generic_commons := 0
+	for item in db.items_with_tag("generic"):
+		if item["rarity"] == "common":
+			generic_commons += 1
+	check(generic_commons >= 8, "Poucos itens genéricos comuns: %d" % generic_commons)

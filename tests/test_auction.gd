@@ -149,3 +149,11 @@ func test_tells_follow_interest() -> void:
 		check_eq(r.tell(threshold), r.data["tell_high"], "Interesse alto deve mostrar o sinal alto (%s)" % r.id())
 		r.max_bid = 0
 		check_eq(r.tell(threshold), r.data["tell_low"], "Sem interesse deve mostrar o sinal baixo (%s)" % r.id())
+
+
+func test_auctioneer_pace_is_readable() -> void:
+	# O Daniel achou o "dou-lhe uma" rápido demais: o ritmo mínimo fica travado aqui.
+	_setup()
+	check(float(_config["tick_seconds"]) >= 1.5, "Batida normal do leiloeiro rápida demais")
+	check(float(_config["tick_seconds_hot"]) >= 1.0, "Batida acelerada rápida demais")
+	check(float(_config["tick_seconds_hot"]) <= float(_config["tick_seconds"]), "O leiloeiro deve acelerar, não desacelerar")
