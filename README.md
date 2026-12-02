@@ -10,14 +10,16 @@ Simulador de leilão de depósitos em primeira pessoa, com mistério e terror le
 2. No Godot, clique em **Importar** e escolha o arquivo `project.godot` desta pasta.
 3. Aperte **F5** para rodar.
 
-## Como jogar o protótipo (fase 1)
+## Como jogar o protótipo
 
-Visual provisório, com caixas coloridas no lugar da arte. Cada dia tem 4 depósitos:
+Visual provisório, com caixas coloridas no lugar da arte. De manhã há 4 depósitos:
 
 1. **Espiar:** a porta sobe e você tem 60 segundos para olhar de fora. Veja as pistas do dono, os 2 itens que a lanterna mostra, quantos volumes há e como cada rival reage.
 2. **Leilão:** **Espaço** dá lance; **Esc** desiste. Depois de "dou-lhe uma, duas, três" sem lance, o lote é vendido.
-3. **Abertura:** se ganhou, **Espaço** abre cada caixa. Quanto mais raro o item, mais longo o suspense e mais forte o brilho. Se um rival levou, você vê o que tinha dentro.
-4. **Fim do dia:** resumo de quem comprou o quê, por quanto, e quanto valia.
+3. **Abertura:** se ganhou, **Espaço** abre cada caixa. Quanto mais raro o item, mais longo o suspense e mais forte o brilho. Cada item vem num estado (quebrado, sujo, bom ou impecável), que muda o valor. Se um rival levou, você vê o que tinha dentro.
+4. **Galpão (tarde):** com 6 horas de bancada por dia, limpe (sujo vira bom), conserte (quebrado vira bom, paga material) ou restaure (bom vira impecável, 50% de chance, uma tentativa). Ajuste o preço com − e +, escolha os 10 itens da vitrine, venda na hora no penhor (metade do valor) ou leve as tralhas comuns ao ferro-velho.
+5. **Loja:** 10 clientes por dia. Cada um olha a vitrine e compra, faz uma contraproposta (**Espaço** aceita, **Esc** recusa) ou acha caro e vai embora. A colecionadora paga mais por raros; o pechincheiro quer desconto; o turista paga bem por lembrancinhas.
+6. **Fechamento:** contas do dia. Todo domingo vence uma parcela da dívida do tio Ray (começa em US$ 1.000 e sobe toda semana). Sem dinheiro, você paga o que der, o resto atrasa com juros, mas o jogo continua.
 
 Rivais: Earl paga caro por coisas de músico; Vic sempre faz cena, mas desiste cedo; Rosa só entra quando o lote é bom; Duke entende de mecânica.
 
@@ -34,7 +36,7 @@ Os testes também rodam sozinhos no GitHub a cada mudança (aba **Actions**).
 
 | Pasta | O que tem |
 | --- | --- |
-| `scripts/core/` | Regras do jogo, sem depender da cena (lotes, sorte, economia) |
+| `scripts/core/` | Regras do jogo, sem depender da cena (lotes, sorte, leilão, oficina, loja, dívida) |
 | `data/` | Itens, perfis de dono e outros dados em JSON |
 | `scenes/` | Cenas do Godot |
 | `tests/` | Testes automáticos e simulador de economia |

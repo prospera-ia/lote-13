@@ -1,21 +1,23 @@
 extends Control
-## Protótipo da fase 1: espiar o depósito, leilão às cegas e abertura das caixas.
+## Protótipo: o ciclo do dia inteiro. Manhã: espiar, leilão às cegas e abertura das caixas.
+## Tarde: galpão (oficina e vitrine). Depois: loja com clientes. Fechamento: resumo e, no domingo, a dívida.
 ## Visual provisório (caixas coloridas e texto). As regras ficam em scripts/core/;
 ## esta cena só mostra o estado e repassa os comandos do jogador.
-## Controles: Espaço = ação principal (lance, abrir, continuar); Esc = desistir do leilão.
+## Controles: Espaço = ação principal (lance, abrir, continuar, aceitar); Esc = desistir do leilão ou recusar oferta.
 
 const ItemDB := preload("res://scripts/core/item_db.gd")
 const JsonData := preload("res://scripts/core/json_data.gd")
 const GameSession := preload("res://scripts/core/game_session.gd")
 const Auction := preload("res://scripts/core/auction.gd")
 
-enum Phase { PEEK, AUCTION, SOLD, OPENING, DAY_END, BROKE }
+enum Phase { PEEK, AUCTION, SOLD, OPENING, WORKSHOP, SHOP, DAY_END, BROKE }
 
 const TICK_SECONDS_SKIP := 0.12 ## depois que o jogador desiste (o ritmo normal vem de data/auction.json)
 const DOOR_SECONDS := 1.8       ## tempo da porta de enrolar subindo
 const CALLS := ["Dou-lhe uma...", "Dou-lhe duas...", "Dou-lhe três..."]
 const BOX_CLOSED := Color("#6b5a45")
 const BOX_LIT := Color("#a08a66")
+const SHOP_TICK_SECONDS := 1.6  ## tempo entre um cliente e outro na loja
 
 var _session
 var _rarities: Dictionary
@@ -28,6 +30,8 @@ var _step_index := 0
 var _revealing := false
 var _found_value := 0
 var _door_opening := false
+var _shop_left := 0.0
+var _auction_note := ""  ## aviso da manhã que aparece no galpão (por exemplo, sem dinheiro para leilão)
 
 var _status: Label
 var _title: Label
@@ -38,6 +42,9 @@ var _main_button: Button
 var _second_button: Button
 var _flash: ColorRect
 var _door: ColorRect
+var _unit: PanelContainer
+var _list_scroll: ScrollContainer
+var _list: VBoxContainer
 
 
 func _ready() -> void:
@@ -80,6 +87,7 @@ func _build_ui() -> void:
 	root.add_child(middle)
 
 	var unit := PanelContainer.new()
+	_unit = unit
 	unit.custom_minimum_size = Vector2(900, 0)
 	unit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var unit_style := StyleBoxFlat.new()
@@ -110,6 +118,17 @@ func _build_ui() -> void:
 	_info.add_theme_font_size_override("bold_font_size", 26)
 	_info.add_theme_font_size_override("italics_font_size", 24)
 	middle.add_child(_info)
+
+	# Lista do galpão (estoque com oficina, preço e vitrine). Só aparece à tarde.
+	_list_scroll = ScrollContainer.new()
+	_list_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_list_scroll.visible = false
+	middle.add_child(_list_scroll)
+	_list = VBoxContainer.new()
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.add_theme_constant_override("separation", 8)
+	_list_scroll.add_child(_list)
 
 	_big = _label(52, Color("#ffffff"))
 	_big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -206,9 +225,28 @@ func _set_buttons(main_text: String, second_text: String = "") -> void:
 
 func _update_status() -> void:
 	var s = _session
-	_status.text = "Dia %d   ·   Lote %d de %d   ·   Dinheiro: %s   ·   Proteção contra azar: +%d%%" % [
-		s.day, mini(s.lot_index + 1, int(s.config["lots_per_day"])), int(s.config["lots_per_day"]),
-		_money(s.money), int(s.luck.pity_bonus * 100)]
+	var lots := int(s.config["lots_per_day"])
+	var moment := "Lote %d de %d" % [mini(s.lot_index + 1, lots), lots]
+	if _phase == Phase.WORKSHOP:
+		moment = "Tarde no galpão"
+	elif _phase == Phase.SHOP:
+		moment = "Loja aberta"
+	elif _phase == Phase.DAY_END:
+		moment = "Fechamento"
+	var debt_text := "Dívida quitada!"
+	if s.debt.remaining > 0:
+		var days_left: int = s.debt.days_until_due(s.day)
+		debt_text = "Parcela de domingo: %s (%s)" % [_money(s.debt.amount_due()),
+			"vence hoje" if days_left == 0 else "faltam %d dias" % days_left]
+	_status.text = "%s, dia %d   ·   %s   ·   Dinheiro: %s   ·   %s   ·   Azar: +%d%%" % [
+		s.debt.weekday_name(s.day), s.day, moment, _money(s.money), debt_text, int(s.luck.pity_bonus * 100)]
+
+
+## Alterna o meio da tela entre o depósito (caixas + texto) e a lista do galpão.
+func _show_list(on: bool) -> void:
+	_unit.visible = not on
+	_info.visible = not on
+	_list_scroll.visible = on
 
 
 ## Desenha uma caixa por item do lote. visible_names: itens que a lanterna mostra.
@@ -234,9 +272,15 @@ func _draw_boxes(count: int, visible_names: Array = []) -> void:
 # ---------- fases ----------
 
 func _start_peek() -> void:
-	if _session.money < int(_session.config["start_price"]):
+	if _session.is_broke():
 		_show_broke()
 		return
+	if _session.money < int(_session.config["start_price"]):
+		_session.skip_rest_of_auctions()
+		_auction_note = "Sem dinheiro nem para o lance inicial: hoje não deu para ir aos leilões. Venda alguma coisa!"
+		_start_workshop()
+		return
+	_show_list(false)
 	_phase = Phase.PEEK
 	_player_out = false
 	var lot: Dictionary = _session.prepare_lot()
@@ -305,6 +349,12 @@ func _process(delta: float) -> void:
 			_tick_left -= delta
 			if _tick_left <= 0.0:
 				_auction_tick()
+		Phase.SHOP:
+			if not _session.shop.pending_offer.is_empty() or not _session.shop_has_customers():
+				return
+			_shop_left -= delta
+			if _shop_left <= 0.0:
+				_shop_tick()
 
 
 func _auction_tick() -> void:
@@ -408,15 +458,18 @@ func _reveal_next() -> void:
 	var style: StyleBoxFlat = box.get_theme_stylebox("panel").duplicate()
 	style.bg_color = color
 	box.add_theme_stylebox_override("panel", style)
-	text.text = "%s\n%s" % [step["item"]["name"], _money(int(step["item"]["base_value"]))]
+	var entry: Dictionary = step["entry"]
+	var value: int = _session.value_of(entry)
+	text.text = "%s\n%s · %s" % [step["item"]["name"], _session.workshop.condition_label(entry["condition"]), _money(value)]
 	box.pivot_offset = box.size / 2.0
 	box.scale = Vector2(1.25, 1.25)
 	create_tween().tween_property(box, "scale", Vector2.ONE, 0.3)
 	_flash_screen(color, float(step["pause"]))
 
-	_found_value += int(step["item"]["base_value"])
+	_found_value += value
 	_title.text = "%s!  %s" % [str(step["label"]).to_upper(), step["item"]["name"]]
-	_info.append_text("[color=%s][b]%s[/b][/color]  %s  %s\n" % [step["color"], step["label"], step["item"]["name"], _money(int(step["item"]["base_value"]))])
+	_info.append_text("[color=%s][b]%s[/b][/color]  %s  (%s)  %s\n" % [step["color"], step["label"], step["item"]["name"],
+		_session.workshop.condition_label(entry["condition"]), _money(value)])
 	_update_opening_tally()
 	_step_index += 1
 	_revealing = false
@@ -435,33 +488,252 @@ func _flash_screen(color: Color, pause: float) -> void:
 
 func _finish_opening() -> void:
 	var profit: int = _found_value - _session.auction.price
-	_title.text = "Lote fechado com %s de %s." % ["lucro" if profit >= 0 else "prejuízo", _money(absi(profit))]
-	_info.append_text("\n[i]Provisório: tudo é vendido na hora pelo valor de mercado. A loja vem depois.[/i]")
+	_title.text = "Achou %s num lote de %s (%s de %s, se vender pelo valor)." % [_money(_found_value),
+		_money(_session.auction.price), "lucro" if profit >= 0 else "prejuízo", _money(absi(profit))]
+	_info.append_text("\n[i]Tudo foi para o galpão. À tarde você limpa, conserta, põe preço e monta a vitrine.[/i]")
 	_set_buttons("Próximo lote  [Espaço]")
 
 
 func _next_lot() -> void:
 	_session.advance_lot()
 	if _session.is_day_over():
-		_show_day_end()
+		_start_workshop()
 	else:
 		_start_peek()
 
 
+# ---------- tarde: galpão (oficina e vitrine) ----------
+
+func _start_workshop() -> void:
+	_phase = Phase.WORKSHOP
+	_skip_door()
+	_session.fill_display()
+	_show_list(true)
+	_title.text = "Tarde no galpão: conserte, ponha preço e monte a vitrine."
+	_refresh_workshop()
+
+
+## Redesenha a lista do estoque. Chamada depois de cada ação do jogador.
+func _refresh_workshop() -> void:
+	_update_status()
+	var s = _session
+	for child in _list.get_children():
+		child.queue_free()
+	var head := _label(24, Color("#c9b99a"))
+	head.text = "Bancada: %d h livres hoje   ·   Vitrine: %d de %d lugares   ·   Estoque: %d itens" % [
+		s.workshop.hours_left, s.displayed().size(), int(s.shop.config["display_slots"]), s.inventory.size()]
+	if _auction_note != "":
+		head.text = _auction_note + "\n" + head.text
+	_list.add_child(head)
+	if s.inventory.is_empty():
+		var empty := _label(26, Color("#f3e6c8"))
+		empty.text = "O galpão está vazio. Ganhe um leilão amanhã para ter o que vender."
+		_list.add_child(empty)
+	# Vitrine primeiro, depois o resto; dentro de cada grupo, os mais valiosos no alto.
+	var items: Array = s.inventory.duplicate()
+	items.sort_custom(func(a, b):
+		if a["on_display"] != b["on_display"]:
+			return a["on_display"]
+		return s.value_of(a) > s.value_of(b))
+	for entry in items:
+		_list.add_child(_workshop_row(entry))
+	var junk: Array = s.inventory.filter(func(e): return not e["on_display"] and e["item"]["rarity"] == "common")
+	var junk_total := 0
+	for e in junk:
+		junk_total += s.shop.pawn_price(s.value_of(e))
+	_big.text = "Valor do que está na vitrine: %s" % _money(_shelf_value())
+	_set_buttons("Abrir a loja  [Espaço]",
+		"Ferro-velho: %d tralhas por %s" % [junk.size(), _money(junk_total)] if not junk.is_empty() else "")
+
+
+func _shelf_value() -> int:
+	var total := 0
+	for e in _session.displayed():
+		total += int(e["price"])
+	return total
+
+
+## Uma linha do estoque: nome, estado, valor, etiqueta e os botões de cada ação.
+func _workshop_row(entry: Dictionary) -> Control:
+	var s = _session
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var desc := _label(20, Color(_color_of(entry["item"])))
+	desc.custom_minimum_size = Vector2(560, 0)
+	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	desc.text = "%s%s  ·  %s  ·  vale %s  ·  etiqueta %s" % ["[VITRINE] " if entry["on_display"] else "",
+		entry["item"]["name"], s.workshop.condition_label(entry["condition"]), _money(s.value_of(entry)), _money(int(entry["price"]))]
+	row.add_child(desc)
+	for action_id in s.workshop.actions_for(entry):
+		var info: Dictionary = s.workshop.action_info(action_id)
+		var cost: int = s.workshop.action_cost(entry, action_id)
+		var text := "%s (%dh" % [info["label"], int(info["hours"])]
+		if cost > 0:
+			text += ", " + _money(cost)
+		if float(info["chance"]) < 1.0:
+			text += ", %d%% de chance" % roundi(float(info["chance"]) * 100)
+		var b := _small_button(row, text + ")", func() -> void: _do_workshop(entry, action_id))
+		b.disabled = not s.workshop.can_apply(entry, action_id, s.money)
+	_small_button(row, "−", func() -> void:
+		s.change_price(entry, -1)
+		_refresh_workshop())
+	_small_button(row, "+", func() -> void:
+		s.change_price(entry, 1)
+		_refresh_workshop())
+	var shelf_text := "Tirar da vitrine" if entry["on_display"] else "Pôr na vitrine"
+	var shelf := _small_button(row, shelf_text, func() -> void:
+		s.set_on_display(entry, not entry["on_display"])
+		_refresh_workshop())
+	shelf.disabled = not entry["on_display"] and s.display_free_slots() <= 0
+	_small_button(row, "Penhor %s" % _money(s.shop.pawn_price(s.value_of(entry))), func() -> void:
+		s.pawn(entry)
+		_refresh_workshop())
+	return row
+
+
+func _small_button(parent: Control, text: String, callback: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(44, 44)
+	b.add_theme_font_size_override("font_size", 18)
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(callback)
+	parent.add_child(b)
+	return b
+
+
+func _do_workshop(entry: Dictionary, action_id: String) -> void:
+	var r: Dictionary = _session.workshop_apply(entry, action_id)
+	if r["ok"]:
+		if r["success"]:
+			_auction_note = "%s: %s ficou %s. Agora vale %s." % [_session.workshop.action_info(action_id)["label"],
+				entry["item"]["name"], _session.workshop.condition_label(entry["condition"]).to_lower(), _money(r["value_after"])]
+			_flash_screen(Color("#4caf50"), 0.6)
+		else:
+			_auction_note = "Não deu certo: %s continua %s. Só dá para tentar uma vez." % [entry["item"]["name"],
+				_session.workshop.condition_label(entry["condition"]).to_lower()]
+	_refresh_workshop()
+
+
+# ---------- loja ----------
+
+func _start_shop() -> void:
+	_phase = Phase.SHOP
+	_auction_note = ""
+	_show_list(false)
+	_session.open_shop()
+	_shop_left = 0.5
+	_title.text = "Loja aberta! Os clientes estão chegando."
+	_draw_shelf()
+	_info.text = "[b]Balcão:[/b]"
+	_refresh_shop()
+
+
+## Mostra a vitrine nas caixas do palco: nome e preço de cada item exposto.
+func _draw_shelf() -> void:
+	for child in _grid.get_children():
+		child.queue_free()
+	for entry in _session.displayed():
+		var box := PanelContainer.new()
+		box.custom_minimum_size = Vector2(160, 120)
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(_color_of(entry["item"])).darkened(0.25)
+		style.set_corner_radius_all(6)
+		style.set_content_margin_all(8)
+		box.add_theme_stylebox_override("panel", style)
+		var text := _label(17, Color("#ffffff"))
+		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		text.text = "%s\n%s" % [entry["item"]["name"], _money(int(entry["price"]))]
+		box.add_child(text)
+		_grid.add_child(box)
+
+
+func _refresh_shop() -> void:
+	_update_status()
+	var s = _session
+	var waiting: int = s.shop.customers_left()
+	_big.text = "Clientes que ainda vão entrar: %d   ·   Vendido hoje: %s" % [waiting, _money(int(s.day_stats["sales"]))]
+	if not s.shop.pending_offer.is_empty():
+		_set_buttons("Aceitar %s  [Espaço]" % _money(int(s.shop.pending_offer["offer"])), "Recusar  [Esc]")
+	elif waiting > 0:
+		_set_buttons("Atendendo...")
+		_main_button.disabled = true
+	else:
+		_title.text = "O movimento acabou por hoje."
+		_set_buttons("Fechar a loja  [Espaço]")
+
+
+func _shop_tick() -> void:
+	var ev: Dictionary = _session.shop_next()
+	var who: String = ev["customer"]["label"]
+	match ev.get("type", ""):
+		"sale":
+			_info.append_text("\n[color=#7fd17f]%s levou [b]%s[/b] por %s.[/color]" % [who, ev["entry"]["item"]["name"], _money(int(ev["price"]))])
+			_flash_screen(Color("#4caf50"), 0.5)
+			_draw_shelf()
+		"offer":
+			var line: String = ev["customer"]["offer_line"] % _money(int(ev["offer"]))
+			_title.text = "Contraproposta pelo %s (etiqueta: %s)" % [ev["entry"]["item"]["name"], _money(int(ev["price"]))]
+			_info.append_text("\n%s, sobre o [b]%s[/b]: %s" % [who, ev["entry"]["item"]["name"], line])
+		"leave":
+			_info.append_text("\n[i]%s olhou %s (%s) e achou caro.[/i]" % [who, ev["entry"]["item"]["name"], _money(int(ev["price"]))])
+		"empty":
+			_info.append_text("\n[i]%s olhou a vitrine vazia e foi embora.[/i]" % who)
+	_shop_left = SHOP_TICK_SECONDS
+	_refresh_shop()
+
+
+func _answer_offer(accept: bool) -> void:
+	var ev: Dictionary = _session.shop_answer_offer(accept)
+	if accept:
+		_info.append_text("\n[color=#7fd17f]Fechado: %s por %s.[/color]" % [ev["entry"]["item"]["name"], _money(int(ev["offer"]))])
+		_draw_shelf()
+	else:
+		_info.append_text("\n[i]Você recusou. O cliente foi embora.[/i]")
+	_title.text = "Loja aberta."
+	_shop_left = SHOP_TICK_SECONDS
+	_refresh_shop()
+
+
+# ---------- fechamento ----------
+
 func _show_day_end() -> void:
 	_phase = Phase.DAY_END
+	var summary: Dictionary = _session.close_day()
 	_update_status()
-	_title.text = "Fim do dia %d" % _session.day
+	_show_list(false)
+	_title.text = "Fim do dia %d (%s)" % [_session.day, _session.debt.weekday_name(_session.day)]
 	_draw_boxes(0)
-	var lines: Array = []
+	var lines: Array = ["[b]Leilões:[/b]"]
 	var n := 1
 	for entry in _session.day_log:
 		var who: String = _session.rival_name(entry["winner"])
 		if entry["winner"] == "":
-			lines.append("Lote %d (%s): ninguém comprou. Valia %s." % [n, entry["profile_name"], _money(entry["value"])])
+			lines.append("  Lote %d (%s): ninguém comprou. Valia %s." % [n, entry["profile_name"], _money(entry["value"])])
 		else:
-			lines.append("Lote %d (%s): %s pagou %s. Valia %s." % [n, entry["profile_name"], who, _money(entry["price"]), _money(entry["value"])])
+			lines.append("  Lote %d (%s): %s pagou %s. Valia %s." % [n, entry["profile_name"], who, _money(entry["price"]), _money(entry["value"])])
 		n += 1
+	if _session.day_log.is_empty():
+		lines.append("  Hoje você não foi a nenhum leilão.")
+	lines.append("")
+	lines.append("[b]Contas do dia:[/b]")
+	lines.append("  Pago em leilões: %s" % _money(int(summary["spent_auctions"])))
+	lines.append("  Material da oficina: %s" % _money(int(summary["spent_workshop"])))
+	lines.append("  Vendas (loja, penhor e ferro-velho): %s" % _money(int(summary["sales"])))
+	lines.append("  No galpão: %d itens, valendo %s" % [int(summary["stock_count"]), _money(int(summary["stock_value"]))])
+	var debt: Dictionary = summary["debt"]
+	if not debt.is_empty():
+		lines.append("")
+		if not debt["missed"]:
+			lines.append("[color=#7fd17f][b]Domingo: parcela de %s paga.[/b][/color] Falta %s da dívida do tio Ray." % [
+				_money(int(debt["paid"])), _money(int(debt["remaining"]))])
+		else:
+			lines.append("[color=#e07b6a][b]Domingo: a parcela atrasou.[/b][/color] Você pagou %s de %s. Juros de %s." % [
+				_money(int(debt["paid"])), _money(int(debt["due"])), _money(int(debt["interest"]))])
+			lines.append("[i]À noite, um homem de terno do dono da rede de depósitos passou devagar na frente da loja. Não disse nada. Só anotou alguma coisa.[/i]")
+		if int(debt["remaining"]) == 0:
+			lines.append("[color=#f2d16b][b]A dívida do tio Ray está quitada![/b][/color]")
 	_info.text = "\n".join(PackedStringArray(lines))
 	_big.text = "Dinheiro no fim do dia: %s" % _money(_session.money)
 	_set_buttons("Começar o dia %d  [Espaço]" % (_session.day + 1))
@@ -469,6 +741,7 @@ func _show_day_end() -> void:
 
 func _show_broke() -> void:
 	_phase = Phase.BROKE
+	_show_list(false)
 	_title.text = "Sem dinheiro nem para o lance inicial."
 	_big.text = "Fim da partida no dia %d" % _session.day
 	_set_buttons("Recomeçar  [Espaço]")
@@ -493,14 +766,30 @@ func _on_main_pressed() -> void:
 				_next_lot()
 			else:
 				_reveal_next()
+		Phase.WORKSHOP:
+			_start_shop()
+		Phase.SHOP:
+			if not _session.shop.pending_offer.is_empty():
+				_answer_offer(true)
+			elif not _session.shop_has_customers():
+				_show_day_end()
 		Phase.DAY_END:
 			_session.start_next_day()
+			_auction_note = ""
 			_start_peek()
 		Phase.BROKE:
 			get_tree().reload_current_scene()
 
 
 func _on_second_pressed() -> void:
+	if _phase == Phase.WORKSHOP:
+		var r: Dictionary = _session.sell_junk()
+		_auction_note = "O ferro-velho levou %d tralhas por %s." % [r["count"], _money(r["total"])]
+		_refresh_workshop()
+		return
+	if _phase == Phase.SHOP and not _session.shop.pending_offer.is_empty():
+		_answer_offer(false)
+		return
 	if _phase == Phase.AUCTION and not _player_out:
 		_player_out = true
 		_info.append_text("\n[i]Você desistiu. O leilão segue sem você.[/i]")
@@ -511,7 +800,7 @@ func _on_second_pressed() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_accept") and _main_button.visible and not _main_button.disabled:
 		_on_main_pressed()
-	elif event.is_action_pressed("ui_cancel") and _second_button.visible:
+	elif event.is_action_pressed("ui_cancel") and _second_button.visible and _phase in [Phase.AUCTION, Phase.SHOP]:
 		_on_second_pressed()
 
 
