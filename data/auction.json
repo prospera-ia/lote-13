@@ -1,11 +1,14 @@
 {
-  "_comment": "Regras do leilão e do dia (protótipo). Valores em dólares. increments: o lance mínimo sobe conforme o preço (até 'below', o passo é 'step'). quiet_ticks_to_sell = quantas batidas sem lance até o 'vendido' (dou-lhe uma, duas, três). tell_high_bid = acima deste lance máximo o rival mostra o sinal de interesse.",
+  "_comment": "Regras do leilão e do dia (protótipo). Valores em dólares. increments: o lance mínimo sobe conforme o preço (até 'below', o passo é 'step'). quiet_ticks_to_sell = quantas batidas sem lance até o 'vendido' (dou-lhe uma, duas, três). tick_seconds = segundos entre batidas; tick_seconds_hot = ritmo acima de hot_price. tell_high_bid = acima deste lance máximo o rival mostra o sinal de interesse.",
   "start_money": 2000,
   "lots_per_day": 4,
   "start_price": 100,
   "peek_seconds": 60,
   "peek_visible_items": 2,
   "quiet_ticks_to_sell": 3,
+  "tick_seconds": 2.0,
+  "tick_seconds_hot": 1.4,
+  "hot_price": 1000,
   "tell_high_bid": 800,
   "increments": [
     {"below": 500, "step": 25},

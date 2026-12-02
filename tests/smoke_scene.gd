@@ -19,16 +19,20 @@ func _process(_delta: float) -> bool:
 	_frames += 1
 	if _main._phase != null:
 		_phases_seen[_main._phase] = true
-	# Aperta o botão principal a cada 10 quadros quando ele está ativo; no leilão, dá lance até 1.500.
+	# Dinheiro de sobra para o resultado não depender da sorte do lote (a semente da cena muda a cada execução).
+	if _frames == 1:
+		_main._session.money = 1000000
+	# Aperta o botão principal a cada 10 quadros quando ele está ativo. No leilão, dá lance só nos lotes
+	# pares (sempre ganha e abre) e deixa os ímpares para os rivais (cobre o caminho "rival levou").
 	if _frames % 10 == 0 and _main._main_button.visible and not _main._main_button.disabled:
 		var in_auction: bool = _main._phase == _main.Phase.AUCTION
-		if not in_auction or _main._session.auction.next_bid() <= 1500:
+		if not in_auction or _main._session.lot_index % 2 == 0:
 			_main._on_main_pressed()
 			_presses += 1
-	if _frames > 6000 or _main._session.day >= 3:
+	if _frames > 20000 or _main._session.day >= 3:
 		print("Quadros: %d | botões apertados: %d | dia: %d | dinheiro: %d | fases vistas: %s" % [
 			_frames, _presses, _main._session.day, _main._session.money, str(_phases_seen.keys())])
-		var ok: bool = _main._session.day >= 2 and _phases_seen.has(_main.Phase.OPENING)
+		var ok: bool = _main._session.day >= 3 and _phases_seen.has(_main.Phase.OPENING) and _phases_seen.has(_main.Phase.DAY_END)
 		print("FUMAÇA: " + ("OK" if ok else "FALHOU"))
 		quit(0 if ok else 1)
 	return false

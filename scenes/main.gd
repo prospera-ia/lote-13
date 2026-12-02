@@ -11,10 +11,8 @@ const Auction := preload("res://scripts/core/auction.gd")
 
 enum Phase { PEEK, AUCTION, SOLD, OPENING, DAY_END, BROKE }
 
-const TICK_SECONDS := 1.1       ## ritmo normal do leiloeiro
-const TICK_SECONDS_HOT := 0.75  ## o leiloeiro acelera quando o lance esquenta
-const HOT_PRICE := 1000
-const TICK_SECONDS_SKIP := 0.12 ## depois que o jogador desiste
+const TICK_SECONDS_SKIP := 0.12 ## depois que o jogador desiste (o ritmo normal vem de data/auction.json)
+const DOOR_SECONDS := 1.8       ## tempo da porta de enrolar subindo
 const CALLS := ["Dou-lhe uma...", "Dou-lhe duas...", "Dou-lhe três..."]
 const BOX_CLOSED := Color("#6b5a45")
 const BOX_LIT := Color("#a08a66")
@@ -29,6 +27,7 @@ var _steps: Array = []
 var _step_index := 0
 var _revealing := false
 var _found_value := 0
+var _door_opening := false
 
 var _status: Label
 var _title: Label
@@ -38,6 +37,7 @@ var _grid: GridContainer
 var _main_button: Button
 var _second_button: Button
 var _flash: ColorRect
+var _door: ColorRect
 
 
 func _ready() -> void:
@@ -89,11 +89,18 @@ func _build_ui() -> void:
 	unit_style.set_content_margin_all(20)
 	unit.add_theme_stylebox_override("panel", unit_style)
 	middle.add_child(unit)
+	# Palco simples (não é container) para a porta poder deslizar por cima das caixas.
+	var stage := Control.new()
+	stage.clip_contents = true
+	unit.add_child(stage)
 	_grid = GridContainer.new()
 	_grid.columns = 5
 	_grid.add_theme_constant_override("h_separation", 14)
 	_grid.add_theme_constant_override("v_separation", 14)
-	unit.add_child(_grid)
+	_grid.set_anchors_preset(Control.PRESET_FULL_RECT)
+	stage.add_child(_grid)
+	_door = _make_door()
+	stage.add_child(_door)
 
 	_info = RichTextLabel.new()
 	_info.bbcode_enabled = true
@@ -121,6 +128,54 @@ func _build_ui() -> void:
 	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_flash.color = Color(1, 1, 1, 0)
 	add_child(_flash)
+
+
+## Porta de enrolar de metal: faixas horizontais e o número do box.
+func _make_door() -> ColorRect:
+	var door := ColorRect.new()
+	door.color = Color("#7d8288")
+	door.clip_contents = true
+	door.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var slats := VBoxContainer.new()
+	slats.set_anchors_preset(Control.PRESET_FULL_RECT)
+	slats.add_theme_constant_override("separation", 22)
+	door.add_child(slats)
+	for i in 40:
+		var slat := ColorRect.new()
+		slat.color = Color("#5f6469")
+		slat.custom_minimum_size = Vector2(0, 4)
+		slats.add_child(slat)
+	var number := _label(40, Color("#f2e9d8"))
+	number.name = "Number"
+	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	number.set_anchors_preset(Control.PRESET_FULL_RECT)
+	door.add_child(number)
+	return door
+
+
+## Fecha a porta e a faz subir; a contagem para espiar só começa quando ela termina de abrir.
+func _open_door() -> void:
+	_door_opening = true
+	_door.position.y = 0.0
+	_door.visible = true
+	var height: float = _door.get_parent().size.y
+	if height <= 0.0:
+		await get_tree().process_frame  # no primeiro lote a tela ainda não tem tamanho
+		height = _door.get_parent().size.y
+	var tween := create_tween()
+	tween.tween_interval(0.5)
+	tween.tween_property(_door, "position:y", -height * 0.12, 0.25).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(_door, "position:y", -height * 0.08, 0.15)
+	tween.tween_property(_door, "position:y", -height, DOOR_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_callback(func() -> void:
+		_door.visible = false
+		_door_opening = false)
+
+
+func _skip_door() -> void:
+	_door.visible = false
+	_door_opening = false
 
 
 func _label(font_size: int, color: Color) -> Label:
@@ -187,7 +242,9 @@ func _start_peek() -> void:
 	var lot: Dictionary = _session.prepare_lot()
 	_peek_left = float(_session.config["peek_seconds"])
 	_update_status()
-	_title.text = "A porta subiu. Você pode olhar de fora, sem entrar."
+	_title.text = "A porta está subindo... Você pode olhar de fora, sem entrar."
+	_door.get_node("Number").text = "BOX %d" % (100 + _session.day * 10 + _session.lot_index + 3)
+	_open_door()
 	var names: Array = []
 	for item in lot["visible_items"]:
 		names.append(item["name"])
@@ -208,9 +265,10 @@ func _start_peek() -> void:
 
 
 func _start_auction() -> void:
+	_skip_door()
 	_phase = Phase.AUCTION
 	_session.start_auction()
-	_tick_left = TICK_SECONDS
+	_tick_left = _tick_seconds()
 	_title.text = "Leilão! Lance inicial: %s" % _money(int(_session.config["start_price"]))
 	_info.text = "[b]Leiloeiro:[/b] Quem dá %s por este depósito?" % _money(_session.auction.next_bid())
 	_refresh_auction()
@@ -236,6 +294,9 @@ func _refresh_auction() -> void:
 func _process(delta: float) -> void:
 	match _phase:
 		Phase.PEEK:
+			if _door_opening:
+				return
+			_title.text = "A porta subiu. Você pode olhar de fora, sem entrar."
 			_peek_left -= delta
 			_big.text = "Tempo para espiar: %d s" % ceili(maxf(_peek_left, 0.0))
 			if _peek_left <= 0.0:
@@ -257,18 +318,25 @@ func _auction_tick() -> void:
 	if _player_out:
 		_tick_left = TICK_SECONDS_SKIP
 	else:
-		_tick_left = TICK_SECONDS_HOT if a.price >= HOT_PRICE else TICK_SECONDS
+		_tick_left = _tick_seconds()
 	if a.finished:
 		_end_auction()
 	else:
 		_refresh_auction()
 
 
+## Ritmo do leiloeiro (data/auction.json): acelera quando o lance esquenta.
+func _tick_seconds() -> float:
+	var cfg: Dictionary = _session.config
+	var hot: bool = _session.auction != null and _session.auction.price >= int(cfg["hot_price"])
+	return float(cfg["tick_seconds_hot"] if hot else cfg["tick_seconds"])
+
+
 func _player_bid() -> void:
 	var a = _session.auction
 	if a.player_bid(_session.money):
 		_info.append_text("\n[color=#f2d16b][b]Você: %s![/b][/color]" % _money(a.price))
-		_tick_left = TICK_SECONDS
+		_tick_left = _tick_seconds()
 		_refresh_auction()
 
 
