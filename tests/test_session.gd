@@ -21,7 +21,8 @@ func _win_auction(session) -> void:
 		if a.finished:
 			break
 		if a.leader != Auction.PLAYER:
-			a.player_bid(1000000)
+			# Um lance bem acima do limite de qualquer rival: com lances contados, ir de mínimo em mínimo não garante a vitória.
+			a.player_bid(10000000, a.next_bid() + 1000000)
 		a.tick()
 
 
