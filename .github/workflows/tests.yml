@@ -24,3 +24,6 @@ jobs:
 
       - name: Rodar testes
         run: ./godot --headless --path . -s tests/run_tests.gd
+
+      - name: Teste de fumaça da cena (joga sozinho 2 dias)
+        run: ./godot --headless --path . -s tests/smoke_scene.gd
