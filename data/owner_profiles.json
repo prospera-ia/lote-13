@@ -1,0 +1,8 @@
+{
+  "_comment": "Perfis de dono. theme_share = fração dos itens que vem das tags do perfil; o resto vem de 'generic'. min_items/max_items = quantidade de itens no lote. hints = pistas visíveis pela porta.",
+  "profiles": [
+    {"id": "musician", "name": "O músico", "tags": ["musician"], "theme_share": 0.6, "min_items": 6, "max_items": 12, "hints": ["estojo de guitarra", "pilha de discos", "cartaz rasgado"]},
+    {"id": "mechanic", "name": "O mecânico", "tags": ["mechanic"], "theme_share": 0.6, "min_items": 6, "max_items": 12, "hints": ["mancha de óleo no chão", "pneu encostado", "macacão pendurado"]},
+    {"id": "toy_collector", "name": "A colecionadora de brinquedos", "tags": ["toy_collector"], "theme_share": 0.55, "min_items": 6, "max_items": 14, "hints": ["caixas com logotipo de fábrica de brinquedos", "prateleira de vitrine", "bonecos na janela"]}
+  ]
+}
