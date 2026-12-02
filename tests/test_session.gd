@@ -52,7 +52,10 @@ func test_buying_and_opening_moves_money() -> void:
 	check_eq(s.money, 1000000 - paid, "O lance deve sair do dinheiro do jogador")
 	var steps: Array = s.open_lot()
 	check_eq(steps.size(), lot["items"].size(), "A abertura deve mostrar todos os itens")
-	check_eq(s.money, 1000000 - paid + int(lot["total_value"]), "Os itens devem ser vendidos pelo valor do lote (provisório)")
+	check_eq(s.money, 1000000 - paid, "Abrir não vende nada: o dinheiro só entra na venda")
+	check_eq(s.inventory.size(), lot["items"].size(), "Todos os itens abertos vão para o estoque")
+	for step in steps:
+		check(step["entry"] in s.inventory, "Cada passo da abertura aponta para o item no estoque")
 
 
 func test_luck_counts_only_opened_lots() -> void:
@@ -80,3 +83,88 @@ func test_day_ends_and_rivals_recover_budget() -> void:
 	check_eq(s.day, 2, "Deve começar o dia 2")
 	for r in s.rivals:
 		check_eq(r.budget_left, int(r.data["budget"]), "Orçamento de %s deve voltar no dia seguinte" % r.id())
+
+
+func test_opened_conditions_are_deterministic() -> void:
+	var conds: Array = []
+	for run in 2:
+		var s = _make_session(11)
+		s.money = 1000000
+		s.prepare_lot()
+		_win_auction(s)
+		s.settle_auction()
+		var c: Array = []
+		for step in s.open_lot():
+			c.append(step["entry"]["condition"])
+		conds.append(c)
+	check_eq(conds[0], conds[1], "Mesma semente deve dar o mesmo estado de conservação aos itens")
+
+
+func test_shop_sells_and_pays() -> void:
+	var s = _make_session(12)
+	s.money = 1000000
+	s.prepare_lot()
+	_win_auction(s)
+	s.settle_auction()
+	s.open_lot()
+	s.fill_display()
+	check(s.displayed().size() > 0, "A vitrine deve receber itens")
+	var before: int = s.money
+	var sold := 0
+	s.open_shop()
+	while s.shop_has_customers():
+		var ev: Dictionary = s.shop_next()
+		if ev.get("type", "") == "sale":
+			sold += int(ev["price"])
+		elif ev.get("type", "") == "offer":
+			var answer: Dictionary = s.shop_answer_offer(true)
+			sold += int(answer["offer"])
+	check_eq(s.money, before + sold, "Cada venda deve entrar no caixa pelo preço combinado")
+	check_eq(s.day_stats["sales"], sold, "O resumo do dia deve somar as vendas")
+
+
+func test_display_respects_slots() -> void:
+	var s = _make_session(13)
+	for i in 30:
+		s.inventory.append({"uid": 1000 + i, "item": s.db.items[i % s.db.items.size()], "condition": "good",
+			"price": 10, "on_display": false, "polish_tried": false})
+	s.fill_display()
+	var slots := int(s.shop.config["display_slots"])
+	check_eq(s.displayed().size(), slots, "A vitrine não pode passar do número de lugares")
+	var outside: Dictionary = s.inventory.filter(func(e): return not e["on_display"])[0]
+	check(not s.set_on_display(outside, true), "Com a vitrine cheia, não dá para expor mais")
+
+
+func test_junk_goes_to_scrapyard() -> void:
+	var s = _make_session(14)
+	var common: Dictionary = s.db.items.filter(func(i): return i["rarity"] == "common")[0]
+	var rare: Dictionary = s.db.items.filter(func(i): return i["rarity"] == "rare")[0]
+	s.inventory.append({"uid": 1, "item": common, "condition": "good", "price": 10, "on_display": false, "polish_tried": false})
+	s.inventory.append({"uid": 2, "item": rare, "condition": "good", "price": 10, "on_display": false, "polish_tried": false})
+	var before: int = s.money
+	var result: Dictionary = s.sell_junk()
+	check_eq(result["count"], 1, "Só os comuns vão para o ferro-velho")
+	check_eq(s.inventory.size(), 1, "O raro fica no estoque")
+	check_eq(s.money, before + result["total"], "O ferro-velho paga na hora")
+
+
+func test_sunday_charges_debt() -> void:
+	var s = _make_session(15)
+	s.money = 100000
+	for d in 6:
+		var summary: Dictionary = s.close_day()
+		check(summary["debt"].is_empty(), "A dívida não vence antes de domingo (dia %d)" % s.day)
+		s.start_next_day()
+	var installment: int = s.debt.installment()
+	var sunday: Dictionary = s.close_day()
+	check_eq(int(sunday["debt"].get("paid", 0)), installment, "No domingo a parcela é paga")
+	check_eq(s.money, 100000 - installment, "A parcela sai do caixa")
+
+
+func test_broke_only_without_stock() -> void:
+	var s = _make_session(16)
+	s.money = 0
+	s.inventory.append({"uid": 1, "item": s.db.items[0], "condition": "good", "price": 10, "on_display": false, "polish_tried": false})
+	check(not s.is_broke(), "Quem tem estoque ainda pode vender e continuar")
+	s.inventory.clear()
+	check(s.is_broke(), "Sem dinheiro e sem estoque, acabou")

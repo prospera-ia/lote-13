@@ -109,3 +109,125 @@ func test_auction_economy() -> void:
 	check(smart["profit_per_lot_won"] > 0.0, "Jogador atento deveria lucrar em média")
 	check(reckless["profit_per_lot_won"] < smart["profit_per_lot_won"], "Pagar demais deveria render menos lucro")
 	check(reckless["loss_rate"] > 0.05, "Deveria ser possível perder dinheiro num lance ruim: %.2f" % reckless["loss_rate"])
+
+
+## Joga uma campanha de WEEKS semanas com o ciclo completo (leilão, oficina, loja, dívida), com dinheiro real.
+## bid_factor: até quanto do valor real do lote o robô paga. use_workshop: se ele restaura itens.
+## Retorna {weeks_paid, weeks, final_money, stock_value, sales_per_day, workshop_gain_per_day, profit_per_week}.
+func _simulate_campaign(bid_factor: float, use_workshop: bool, seed_value: int) -> Dictionary:
+	const WEEKS := 10
+	var db = ItemDB.new()
+	db.load_from()
+	var s = GameSession.new(db, JsonData.read("res://data/auction.json"), JsonData.read("res://data/rivals.json"),
+		JsonData.read("res://data/rarities.json"), seed_value)
+	var weeks_paid := 0
+	var total_sales := 0
+	var workshop_gain := 0
+	var debt_paid := 0
+	var first_week_paid := false
+	var weekly: Array = []  ## dinheiro + estoque no fim de cada domingo
+	var days: int = WEEKS * s.debt.days_per_week()
+	for d in days:
+		# Manhã: leilões
+		while not s.is_day_over():
+			if s.money < int(s.config["start_price"]):
+				s.skip_rest_of_auctions()
+				break
+			var lot: Dictionary = s.prepare_lot()
+			var limit := int(lot["total_value"] * bid_factor)
+			var a = s.start_auction()
+			while not a.finished:
+				if a.leader != Auction.PLAYER and a.next_bid() <= limit:
+					a.player_bid(s.money)
+				a.tick()
+			s.settle_auction()
+			if s.player_won():
+				s.open_lot()
+			s.advance_lot()
+		# Tarde: oficina (o que mais valoriza por hora primeiro)
+		if use_workshop:
+			workshop_gain += _robot_workshop(s)
+		s.fill_display()
+		s.sell_junk()
+		# Loja
+		s.open_shop()
+		while s.shop_has_customers():
+			var ev: Dictionary = s.shop_next()
+			if ev.get("type", "") == "offer":
+				s.shop_answer_offer(int(ev["offer"]) >= int(s.value_of(ev["entry"]) * 0.85))
+		# Domingo sem dinheiro: o robô vende no penhor o que estiver fora da vitrine, do mais caro ao mais barato.
+		if s.debt.is_due(s.day) and s.money < s.debt.amount_due():
+			var extra: Array = s.inventory.filter(func(e): return not e["on_display"])
+			extra.sort_custom(func(x, y): return s.value_of(x) > s.value_of(y))
+			for e in extra:
+				if s.money >= s.debt.amount_due():
+					break
+				s.pawn(e)
+		var summary: Dictionary = s.close_day()
+		total_sales += int(summary["sales"])
+		if not summary["debt"].is_empty():
+			debt_paid += int(summary["debt"]["paid"])
+			if not summary["debt"]["missed"]:
+				weeks_paid += 1
+				if s.day == s.debt.days_per_week():
+					first_week_paid = true
+		if s.day % s.debt.days_per_week() == 0:
+			var worth: int = s.money
+			for e in s.inventory:
+				worth += s.value_of(e)
+			weekly.append(worth)
+		s.start_next_day()
+	var stock := 0
+	for e in s.inventory:
+		stock += s.value_of(e)
+	var start := int(s.config["start_money"])
+	return {
+		"weeks_paid": weeks_paid, "weeks": WEEKS, "first_week_paid": first_week_paid, "debt_left": s.debt.remaining, "weekly": weekly, "final_money": s.money, "stock_value": stock,
+		"sales_per_day": float(total_sales) / days, "workshop_gain_per_day": float(workshop_gain) / days,
+		"profit_per_week": float(s.money + stock + debt_paid - start) / WEEKS,
+	}
+
+
+## Robô da oficina: aplica as ações que mais valorizam por hora, enquanto houver horas e lucro.
+## Retorna quanto o estoque valorizou, já descontado o material.
+func _robot_workshop(s) -> int:
+	var gain := 0
+	while true:
+		var best: Dictionary = {}
+		var best_rate := 0.0
+		for e in s.inventory:
+			for action_id in s.workshop.actions_for(e):
+				if not s.workshop.can_apply(e, action_id, s.money):
+					continue
+				var info: Dictionary = s.workshop.action_info(action_id)
+				var to_value := roundi(float(e["item"]["base_value"]) * float(s.workshop.config["conditions"][info["to"]]["mult"]))
+				var expected: float = (to_value - s.value_of(e)) * float(info["chance"]) - s.workshop.action_cost(e, action_id)
+				var rate: float = expected / float(info["hours"])
+				if rate > best_rate:
+					best_rate = rate
+					best = {"entry": e, "action": action_id}
+		if best.is_empty():
+			return gain
+		var r: Dictionary = s.workshop_apply(best["entry"], best["action"])
+		gain += int(r["value_after"]) - int(r["value_before"]) - int(r["cost"])
+	return gain
+
+
+## Campanha de 10 semanas com dinheiro de verdade e a dívida do tio Ray.
+## Os robôs sabem o valor real do lote (um jogador humano erra mais), por isso as metas são folgadas.
+func test_campaign_economy() -> void:
+	var smart: Dictionary = _simulate_campaign(0.8, true, 21)       # lê bem as pistas e usa a oficina
+	var lazy: Dictionary = _simulate_campaign(0.6, false, 21)       # paga com cuidado, mas ignora a oficina
+	var with_shop: Dictionary = _simulate_campaign(0.6, true, 21)   # mesmo lance, usando a oficina
+	var idle: Dictionary = _simulate_campaign(0.0, false, 24)       # nunca dá lance
+	for pair in [["atento", smart], ["sem oficina", lazy], ["cuidadoso com oficina", with_shop], ["parado", idle]]:
+		var r: Dictionary = pair[1]
+		print("  Campanha (%s): pagou %d/%d parcelas em dia (1ª semana: %s) | dívida restante US$ %d | lucro por semana US$ %.0f | vendas por dia US$ %.0f | oficina rende US$ %.0f por dia | fim: caixa US$ %d + estoque US$ %d" % [
+			pair[0], r["weeks_paid"], r["weeks"], "sim" if r["first_week_paid"] else "não", r["debt_left"], r["profit_per_week"],
+			r["sales_per_day"], r["workshop_gain_per_day"], r["final_money"], r["stock_value"]])
+	check(smart["first_week_paid"], "A primeira parcela precisa ser possível para quem joga bem")
+	check_eq(smart["weeks_paid"], smart["weeks"], "Quem joga bem deveria pagar todas as parcelas")
+	check(lazy["weeks_paid"] >= 7, "Sem oficina ainda dá para pagar a maioria das parcelas: %d" % lazy["weeks_paid"])
+	check(with_shop["weekly"][-1] > lazy["weekly"][-1], "Usar a oficina precisa render mais do que ignorá-la")
+	check(idle["weeks_paid"] <= 2, "Sem comprar nada, a dívida precisa apertar: pagou %d" % idle["weeks_paid"])
+	check(idle["debt_left"] > 0, "Sem comprar nada, não dá para quitar a dívida")
