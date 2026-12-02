@@ -80,3 +80,33 @@ func test_day_ends_and_rivals_recover_budget() -> void:
 	check_eq(s.day, 2, "Deve começar o dia 2")
 	for r in s.rivals:
 		check_eq(r.budget_left, int(r.data["budget"]), "Orçamento de %s deve voltar no dia seguinte" % r.id())
+
+
+func test_extra_bid_token_is_rare_and_capped() -> void:
+	var s = _make_session(10)
+	var found := 0
+	for i in 2000:
+		s.lot_seed = i
+		s.extra_bid_tokens = 0
+		if s.roll_extra_bid_token():
+			found += 1
+	var rate := float(found) / 2000.0
+	var expected := float(s.config["extra_bid_token_chance"])
+	check(absf(rate - expected) < 0.03, "Taxa de fichas longe do esperado: %.3f" % rate)
+	check(rate < 0.2, "Ficha de lance extra deveria ser rara: %.3f" % rate)
+	s.extra_bid_tokens = int(s.config["extra_bid_token_max"])
+	for i in 200:
+		s.lot_seed = i
+		s.roll_extra_bid_token()
+	check_eq(s.extra_bid_tokens, int(s.config["extra_bid_token_max"]), "Não pode guardar mais fichas que o máximo")
+
+
+func test_using_token_needs_token_and_auction() -> void:
+	var s = _make_session(12)
+	s.prepare_lot()
+	s.start_auction()
+	check(not s.use_extra_bid_token(), "Sem ficha não dá para usar")
+	s.extra_bid_tokens = 1
+	check(s.use_extra_bid_token(), "Com ficha e leilão aberto deve funcionar")
+	check_eq(s.extra_bid_tokens, 0, "A ficha deve ser gasta")
+	check_eq(s.auction.player_extra_bids, 1, "O leilão deve dar um lance a mais ao jogador")

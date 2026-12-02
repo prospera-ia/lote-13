@@ -157,3 +157,62 @@ func test_auctioneer_pace_is_readable() -> void:
 	check(float(_config["tick_seconds"]) >= 1.5, "Batida normal do leiloeiro rápida demais")
 	check(float(_config["tick_seconds_hot"]) >= 1.0, "Batida acelerada rápida demais")
 	check(float(_config["tick_seconds_hot"]) <= float(_config["tick_seconds"]), "O leiloeiro deve acelerar, não desacelerar")
+
+
+func test_bid_limit_for_everyone() -> void:
+	# Limite de lances por lote vale para todos: rivais e jogador.
+	_setup()
+	var limit := int(_config["max_bids_per_lot"])
+	check(limit > 0, "max_bids_per_lot deve estar ligado em auction.json")
+	var profiles: Array = _db.profiles.keys()
+	for s in 300:
+		var a = _make_auction(profiles[s % profiles.size()], s)
+		for i in 1000:
+			if a.finished:
+				break
+			if a.leader != Auction.PLAYER:
+				a.player_bid(1000000)  # jogador teimoso: sempre o lance mínimo
+			a.tick()
+		for who in a.bids_used:
+			check(int(a.bids_used[who]) <= limit, "%s passou do limite de lances na semente %d" % [who, s])
+
+
+func test_player_stops_at_limit_and_token_adds_one() -> void:
+	_setup()
+	var rivals := _make_rivals()
+	for r in rivals:
+		r.max_bid = 0
+	var a = Auction.new(_config, rivals, 11)
+	var limit := int(_config["max_bids_per_lot"])
+	for i in limit:
+		a.leader = ""  # simula um rival cobrindo, para o jogador poder dar lance de novo
+		check(a.player_bid(1000000), "Lance %d deveria ser aceito" % (i + 1))
+	a.leader = ""
+	check_eq(a.bids_left(Auction.PLAYER), 0, "Depois do limite não sobra lance")
+	check(not a.player_bid(1000000), "Não pode dar lance além do limite")
+	a.add_player_extra_bid()
+	check(a.player_bid(1000000), "A ficha de lance extra deve liberar mais um lance")
+
+
+func test_player_chooses_amount() -> void:
+	var a = _make_auction("musician", 12)
+	var minimum: int = a.next_bid()
+	check(not a.player_bid(1000000, minimum - 1), "Lance abaixo do mínimo deve ser recusado")
+	check(not a.player_bid(500, 600), "Lance acima do dinheiro deve ser recusado")
+	check(a.player_bid(1000000, 777), "Lance de valor escolhido deve ser aceito")
+	check_eq(a.price, 777, "O preço deve ser o valor escolhido pelo jogador")
+
+
+func test_rival_jumps_never_pass_limit() -> void:
+	_setup()
+	var profiles: Array = _db.profiles.keys()
+	for s in 300:
+		var rivals := _make_rivals()
+		var a = _make_auction(profiles[s % profiles.size()], s, rivals)
+		var limits := {}
+		for r in rivals:
+			limits[r.id()] = r.max_bid
+		a.run_to_end()
+		for ev in a.history:
+			if ev["type"] == "bid" and limits.has(ev["who"]):
+				check(int(ev["amount"]) <= int(limits[ev["who"]]), "Rival pulou acima do limite na semente %d" % s)

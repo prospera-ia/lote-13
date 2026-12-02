@@ -26,6 +26,7 @@ var lot: Dictionary = {}  ## lote atual, com campos extras da espiada
 var lot_seed: int = 0
 var auction
 var day_log: Array = []  ## um resumo por lote do dia
+var extra_bid_tokens: int = 0  ## fichas de lance extra guardadas pelo jogador
 
 
 func _init(item_db, auction_config: Dictionary, rivals_data: Dictionary, rarities_config: Dictionary, seed_value: int) -> void:
@@ -124,3 +125,24 @@ func _pick_visible(rng: RandomNumberGenerator, items: Array, count: int) -> Arra
 	while picked.size() < count and not pool.is_empty():
 		picked.append(pool.pop_at(rng.randi() % pool.size()))
 	return picked
+
+
+## Sorteia se o lote aberto trazia uma ficha de lance extra (rara). Mesma semente, mesmo resultado.
+## Fica separado de open_lot() para a abertura continuar igual; a cena chama depois de abrir.
+func roll_extra_bid_token() -> bool:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = lot_seed + 3
+	var found := rng.randf() < float(config.get("extra_bid_token_chance", 0.0))
+	if found and extra_bid_tokens < int(config.get("extra_bid_token_max", 3)):
+		extra_bid_tokens += 1
+		return true
+	return false
+
+
+## Gasta uma ficha para ganhar um lance a mais no leilão atual.
+func use_extra_bid_token() -> bool:
+	if extra_bid_tokens <= 0 or auction == null or auction.finished:
+		return false
+	extra_bid_tokens -= 1
+	auction.add_player_extra_bid()
+	return true

@@ -67,7 +67,7 @@ func _simulate_player(limit_factor: float, seed_value: int) -> Dictionary:
 			var a = s.start_auction()
 			while not a.finished:
 				if a.leader != Auction.PLAYER and a.next_bid() <= limit:
-					a.player_bid(s.money)
+					a.player_bid(s.money, _player_amount(a, limit))
 				a.tick()
 			lots += 1
 			if a.leader != "":
@@ -90,6 +90,15 @@ func _simulate_player(limit_factor: float, seed_value: int) -> Dictionary:
 		"rival_price_ratio": float(rival_paid) / maxf(rival_value, 1),
 		"sold_rate": float(sold) / lots,
 	}
+
+
+## Com lances contados, o jogador simulado divide a distância até o limite pelos lances que restam.
+func _player_amount(a, limit: int) -> int:
+	var minimum: int = a.next_bid()
+	var left: int = a.bids_left(Auction.PLAYER)
+	var step: int = a.increment_for(minimum)
+	var jump := float(limit - minimum) / float(maxi(left, 1))
+	return clampi(minimum + int(jump / step) * step, minimum, limit)
 
 
 func test_auction_economy() -> void:

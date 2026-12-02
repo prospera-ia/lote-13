@@ -38,6 +38,10 @@ var _main_button: Button
 var _second_button: Button
 var _flash: ColorRect
 var _door: ColorRect
+var _bid_row: HBoxContainer
+var _bid_box: SpinBox
+var _bids_label: Label
+var _token_button: Button
 
 
 func _ready() -> void:
@@ -116,6 +120,8 @@ func _build_ui() -> void:
 	_big.custom_minimum_size = Vector2(0, 80)
 	root.add_child(_big)
 
+	_build_bid_row(root)
+
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 24)
@@ -128,6 +134,35 @@ func _build_ui() -> void:
 	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_flash.color = Color(1, 1, 1, 0)
 	add_child(_flash)
+
+
+## Linha do leilão: valor do lance (o jogador digita ou usa as setas), lances restantes e ficha extra.
+func _build_bid_row(root: Control) -> void:
+	_bid_row = HBoxContainer.new()
+	_bid_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_bid_row.add_theme_constant_override("separation", 24)
+	_bid_row.visible = false
+	root.add_child(_bid_row)
+	var label := _label(28, Color("#c9b99a"))
+	label.text = "Seu lance:"
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_bid_row.add_child(label)
+	_bid_box = SpinBox.new()
+	_bid_box.prefix = "US$"
+	_bid_box.custom_minimum_size = Vector2(260, 64)
+	_bid_box.get_line_edit().add_theme_font_size_override("font_size", 30)
+	_bid_box.value_changed.connect(func(_v: float) -> void: _update_bid_button())
+	_bid_box.get_line_edit().text_submitted.connect(_on_bid_text_submitted)
+	_bid_row.add_child(_bid_box)
+	_bids_label = _label(28, Color("#f3e6c8"))
+	_bids_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_bid_row.add_child(_bids_label)
+	_token_button = Button.new()
+	_token_button.custom_minimum_size = Vector2(380, 64)
+	_token_button.add_theme_font_size_override("font_size", 24)
+	_token_button.focus_mode = Control.FOCUS_NONE
+	_token_button.pressed.connect(_on_token_pressed)
+	_bid_row.add_child(_token_button)
 
 
 ## Porta de enrolar de metal: faixas horizontais e o número do box.
@@ -202,13 +237,14 @@ func _set_buttons(main_text: String, second_text: String = "") -> void:
 	_main_button.disabled = false
 	_second_button.text = second_text
 	_second_button.visible = second_text != ""
+	_bid_row.visible = _phase == Phase.AUCTION and not _player_out
 
 
 func _update_status() -> void:
 	var s = _session
-	_status.text = "Dia %d   ·   Lote %d de %d   ·   Dinheiro: %s   ·   Proteção contra azar: +%d%%" % [
+	_status.text = "Dia %d   ·   Lote %d de %d   ·   Dinheiro: %s   ·   Proteção contra azar: +%d%%   ·   Fichas de lance extra: %d" % [
 		s.day, mini(s.lot_index + 1, int(s.config["lots_per_day"])), int(s.config["lots_per_day"]),
-		_money(s.money), int(s.luck.pity_bonus * 100)]
+		_money(s.money), int(s.luck.pity_bonus * 100), s.extra_bid_tokens]
 
 
 ## Desenha uma caixa por item do lote. visible_names: itens que a lanterna mostra.
@@ -285,10 +321,49 @@ func _refresh_auction() -> void:
 		_main_button.disabled = true
 		return
 	var can_quit: bool = a.leader != Auction.PLAYER
-	_set_buttons("Dar lance: %s  [Espaço]" % _money(a.next_bid()), "Desistir  [Esc]" if can_quit else "")
-	_main_button.disabled = not a.player_can_bid(_session.money)
+	_set_buttons("Dar lance  [Espaço]", "Desistir  [Esc]" if can_quit else "")
+	# O campo do lance nunca fica abaixo do mínimo atual; acima dele, vale o que o jogador escolheu.
+	var minimum: int = a.next_bid()
+	_bid_box.step = a.increment_for(minimum)
+	_bid_box.min_value = minimum
+	_bid_box.max_value = maxi(minimum, _session.money)
+	if _bid_box.value < minimum:
+		_bid_box.value = minimum
+	var left: int = a.bids_left(Auction.PLAYER)
+	_bids_label.text = "Lances restantes: %d de %d" % [left, a.max_bids() + a.player_extra_bids]
+	_token_button.text = "Usar ficha: +1 lance (%d)" % _session.extra_bid_tokens
+	_token_button.visible = left == 0 and _session.extra_bid_tokens > 0 and a.leader != Auction.PLAYER
+	_update_bid_button()
+
+
+## Atualiza o botão principal do leilão com o valor escolhido no campo.
+func _update_bid_button() -> void:
+	var a = _session.auction
+	if _phase != Phase.AUCTION or a == null or _player_out:
+		return
+	var amount := int(_bid_box.value)
+	_main_button.text = "Dar lance: %s  [Espaço]" % _money(amount)
+	_main_button.disabled = not a.player_can_bid(_session.money, amount)
 	if a.leader == Auction.PLAYER:
 		_main_button.text = "Você está na frente"
+	elif a.bids_left(Auction.PLAYER) == 0:
+		_main_button.text = "Seus lances acabaram"
+	elif amount > _session.money:
+		_main_button.text = "Dinheiro insuficiente"
+
+
+func _on_bid_text_submitted(_text: String) -> void:
+	_bid_box.apply()
+	_bid_box.get_line_edit().release_focus()  # devolve o Espaço para o botão de lance
+	if not _main_button.disabled:
+		_player_bid()
+
+
+func _on_token_pressed() -> void:
+	if _session.use_extra_bid_token():
+		_info.append_text("\n[color=#f2b01e][i]Você usou uma ficha de lance extra.[/i][/color]")
+		_update_status()
+		_refresh_auction()
 
 
 func _process(delta: float) -> void:
@@ -312,7 +387,8 @@ func _auction_tick() -> void:
 	var event: Dictionary = a.tick()
 	match event.get("type", ""):
 		"bid":
-			_info.append_text("\n%s: %s!" % [_session.rival_name(event["who"]), _money(event["amount"])])
+			_info.append_text("\n%s: %s!  [color=#8f8370](lance %d)[/color]" % [_session.rival_name(event["who"]),
+				_money(event["amount"]), int(a.bids_used.get(event["who"], 0))])
 		"call":
 			_info.append_text("\n[i]%s[/i]" % CALLS[event["count"] - 1])
 	if _player_out:
@@ -334,7 +410,7 @@ func _tick_seconds() -> float:
 
 func _player_bid() -> void:
 	var a = _session.auction
-	if a.player_bid(_session.money):
+	if a.player_bid(_session.money, int(_bid_box.value)):
 		_info.append_text("\n[color=#f2d16b][b]Você: %s![/b][/color]" % _money(a.price))
 		_tick_left = _tick_seconds()
 		_refresh_auction()
@@ -437,6 +513,9 @@ func _finish_opening() -> void:
 	var profit: int = _found_value - _session.auction.price
 	_title.text = "Lote fechado com %s de %s." % ["lucro" if profit >= 0 else "prejuízo", _money(absi(profit))]
 	_info.append_text("\n[i]Provisório: tudo é vendido na hora pelo valor de mercado. A loja vem depois.[/i]")
+	if _session.roll_extra_bid_token():
+		_info.append_text("\n[color=#f2b01e][b]No fundo de uma gaveta: uma FICHA DE LANCE EXTRA![/b] Use quando seus lances acabarem.[/color]")
+		_update_status()
 	_set_buttons("Próximo lote  [Espaço]")
 
 
