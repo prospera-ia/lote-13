@@ -8,6 +8,8 @@ const ItemDB := preload("res://scripts/core/item_db.gd")
 const JsonData := preload("res://scripts/core/json_data.gd")
 const GameSession := preload("res://scripts/core/game_session.gd")
 const Auction := preload("res://scripts/core/auction.gd")
+const AudioDirector := preload("res://scripts/audio/audio_director.gd")
+const AudioRules := preload("res://scripts/core/audio_rules.gd")
 
 enum Phase { PEEK, AUCTION, SOLD, OPENING, DAY_END, BROKE }
 
@@ -28,6 +30,7 @@ var _step_index := 0
 var _revealing := false
 var _found_value := 0
 var _door_opening := false
+var _audio  ## diretor de áudio (scripts/audio/audio_director.gd)
 
 var _status: Label
 var _title: Label
@@ -46,7 +49,10 @@ func _ready() -> void:
 	_rarities = JsonData.read("res://data/rarities.json")
 	_session = GameSession.new(db, JsonData.read("res://data/auction.json"), JsonData.read("res://data/rivals.json"),
 		_rarities, int(Time.get_unix_time_from_system()))
+	_audio = AudioDirector.new()
+	_audio.name = "Audio"
 	_build_ui()
+	add_child(_audio)
 	_start_peek()
 
 
@@ -163,6 +169,7 @@ func _open_door() -> void:
 	if height <= 0.0:
 		await get_tree().process_frame  # no primeiro lote a tela ainda não tem tamanho
 		height = _door.get_parent().size.y
+	_audio.play("door")
 	var tween := create_tween()
 	tween.tween_interval(0.5)
 	tween.tween_property(_door, "position:y", -height * 0.12, 0.25).set_trans(Tween.TRANS_SINE)
@@ -243,6 +250,8 @@ func _start_peek() -> void:
 	_peek_left = float(_session.config["peek_seconds"])
 	_update_status()
 	_title.text = "A porta está subindo... Você pode olhar de fora, sem entrar."
+	_audio.set_heat(0.0)
+	_audio.set_mood("peek")
 	_door.get_node("Number").text = "BOX %d" % (100 + _session.day * 10 + _session.lot_index + 3)
 	_open_door()
 	var names: Array = []
@@ -268,6 +277,7 @@ func _start_auction() -> void:
 	_skip_door()
 	_phase = Phase.AUCTION
 	_session.start_auction()
+	_audio.set_mood("auction")
 	_tick_left = _tick_seconds()
 	_title.text = "Leilão! Lance inicial: %s" % _money(int(_session.config["start_price"]))
 	_info.text = "[b]Leiloeiro:[/b] Quem dá %s por este depósito?" % _money(_session.auction.next_bid())
@@ -313,8 +323,11 @@ func _auction_tick() -> void:
 	match event.get("type", ""):
 		"bid":
 			_info.append_text("\n%s: %s!" % [_session.rival_name(event["who"]), _money(event["amount"])])
+			_audio.play("rival_bid")
 		"call":
 			_info.append_text("\n[i]%s[/i]" % CALLS[event["count"] - 1])
+			_audio.play("call_%d" % event["count"])
+	_update_auction_heat()
 	if _player_out:
 		_tick_left = TICK_SECONDS_SKIP
 	else:
@@ -323,6 +336,12 @@ func _auction_tick() -> void:
 		_end_auction()
 	else:
 		_refresh_auction()
+
+
+## A música do leilão esquenta junto com o preço (mesmo limite que acelera o leiloeiro).
+func _update_auction_heat() -> void:
+	var cfg: Dictionary = _session.config
+	_audio.set_heat(AudioRules.heat_from_price(_session.auction.price, int(cfg["start_price"]), int(cfg["hot_price"])))
 
 
 ## Ritmo do leiloeiro (data/auction.json): acelera quando o lance esquenta.
@@ -336,6 +355,8 @@ func _player_bid() -> void:
 	var a = _session.auction
 	if a.player_bid(_session.money):
 		_info.append_text("\n[color=#f2d16b][b]Você: %s![/b][/color]" % _money(a.price))
+		_audio.play("player_bid")
+		_update_auction_heat()
 		_tick_left = _tick_seconds()
 		_refresh_auction()
 
@@ -345,6 +366,11 @@ func _end_auction() -> void:
 	var a = _session.auction
 	_session.settle_auction()
 	_update_status()
+	# "Vendido!": a música para de repente e o martelo bate.
+	_audio.stop_music(true)
+	_audio.set_mood("sold")
+	if a.leader != "":
+		_audio.play("sold")
 	var lot: Dictionary = _session.lot
 	if _session.player_won():
 		_title.text = "VENDIDO! O depósito é seu."
@@ -368,6 +394,8 @@ func _end_auction() -> void:
 func _start_opening() -> void:
 	_phase = Phase.OPENING
 	_steps = _session.open_lot()
+	_audio.set_heat(0.0)
+	_audio.set_mood("opening")
 	_step_index = 0
 	_found_value = 0
 	_revealing = false
@@ -396,6 +424,8 @@ func _reveal_next() -> void:
 	var box: PanelContainer = _grid.get_child(_step_index)
 	var text: Label = box.get_child(0)
 	text.text = "abrindo..."
+	_audio.play("open_box")
+	_audio.reveal(step["item"]["rarity"], float(step["pause"]))
 	_title.text = "Abrindo: %s..." % step["container"]
 	var shake := create_tween().set_loops(int(step["pause"] / 0.1))
 	shake.tween_property(box, "rotation", 0.06, 0.05)
@@ -450,6 +480,7 @@ func _next_lot() -> void:
 
 func _show_day_end() -> void:
 	_phase = Phase.DAY_END
+	_audio.set_mood("day_end")
 	_update_status()
 	_title.text = "Fim do dia %d" % _session.day
 	_draw_boxes(0)

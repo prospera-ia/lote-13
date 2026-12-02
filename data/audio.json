@@ -1,0 +1,46 @@
+{
+  "_comment": "Identidade sonora em dados (ver docs/audio.md). buses: barramentos de mixagem, criados por scripts/audio/bus_setup.gd. moods: a música de cada momento do dia; cada música tem camadas (arquivos do mesmo tamanho que tocam juntos) e cada camada tem um volume em dB por nível de calor (cold = calmo, hot = lances quentes). reveal: o som de cada raridade na abertura. events: efeitos sonoros; quando há várias variações, a regra nunca repete a mesma duas vezes seguidas. Todos os arquivos em assets/audio/provisorio/ são PROVISÓRIOS, gerados por tools/gerar_sons_provisorios.py.",
+  "music_dir": "res://assets/audio/provisorio/music/",
+  "sfx_dir": "res://assets/audio/provisorio/sfx/",
+  "crossfade_seconds": 1.5,
+  "buses": [
+    {"name": "Music",    "send": "Master", "default_volume": 0.7},
+    {"name": "Ambience", "send": "Master", "default_volume": 0.8},
+    {"name": "SFX",      "send": "Master", "default_volume": 0.9},
+    {"name": "Reveal",   "send": "SFX",    "default_volume": 1.0},
+    {"name": "UI",       "send": "SFX",    "default_volume": 0.8},
+    {"name": "Radio",    "send": "Music",  "default_volume": 1.0}
+  ],
+  "music_duck": {"sidechain_bus": "Reveal", "threshold_db": -26.0, "ratio": 6.0, "attack_ms": 5.0, "release_ms": 450.0},
+  "moods": {
+    "menu":    {"cue": "menu",     "layers": {"main": {"cold": -6.0, "hot": -6.0}}},
+    "peek":    {"cue": "auction",  "layers": {"base": {"cold": -16.0, "hot": -16.0}, "hot": {"cold": -80.0, "hot": -80.0}}},
+    "auction": {"cue": "auction",  "layers": {"base": {"cold": -6.0, "hot": -4.0}, "hot": {"cold": -80.0, "hot": -5.0}}},
+    "sold":    {"cue": "",         "layers": {}},
+    "opening": {"cue": "opening",  "layers": {"main": {"cold": -9.0, "hot": -9.0}}},
+    "workshop":{"cue": "workshop", "layers": {"main": {"cold": -8.0, "hot": -8.0}}},
+    "shop":    {"cue": "shop",     "layers": {"main": {"cold": -10.0, "hot": -7.0}}},
+    "night":   {"cue": "night",    "layers": {"main": {"cold": -8.0, "hot": -4.0}}},
+    "day_end": {"cue": "day_end",  "layers": {"main": {"cold": -6.0, "hot": -6.0}}, "loop": false}
+  },
+  "reveal": {
+    "_comment": "duck_db: quanto a música abaixa durante o suspense. silence_before: segundos de silêncio total antes do som (dentro da pausa de suspense, não aumenta a espera). riser: toca o rufar de suspense durante a pausa.",
+    "common":    {"sfx": "reveal_common",    "duck_db": 0.0,   "silence_before": 0.0, "riser": false},
+    "uncommon":  {"sfx": "reveal_uncommon",  "duck_db": -3.0,  "silence_before": 0.0, "riser": false},
+    "rare":      {"sfx": "reveal_rare",      "duck_db": -8.0,  "silence_before": 0.0, "riser": true},
+    "epic":      {"sfx": "reveal_epic",      "duck_db": -14.0, "silence_before": 0.0, "riser": true},
+    "legendary": {"sfx": "reveal_legendary", "duck_db": -80.0, "silence_before": 0.5, "riser": true}
+  },
+  "events": {
+    "door":       {"bus": "SFX", "variants": ["door_roll"], "volume_db": -4.0},
+    "rival_bid":  {"bus": "SFX", "variants": ["bid_1", "bid_2", "bid_3"], "volume_db": -6.0, "pitch_jitter": 0.06},
+    "player_bid": {"bus": "UI",  "variants": ["player_bid"], "volume_db": -2.0},
+    "call_1":     {"bus": "SFX", "variants": ["call_1"], "volume_db": -8.0},
+    "call_2":     {"bus": "SFX", "variants": ["call_2"], "volume_db": -7.0},
+    "call_3":     {"bus": "SFX", "variants": ["call_3"], "volume_db": -6.0},
+    "sold":       {"bus": "SFX", "variants": ["sold"], "volume_db": 0.0},
+    "open_box":   {"bus": "SFX", "variants": ["tape_1", "tape_2", "tape_3"], "volume_db": -6.0, "pitch_jitter": 0.08},
+    "riser":      {"bus": "Reveal", "variants": ["riser"], "volume_db": -6.0},
+    "tally":      {"bus": "UI",  "variants": ["tally"], "volume_db": -10.0}
+  }
+}
