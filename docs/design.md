@@ -23,6 +23,13 @@ O documento completo e atualizado fica no Claude Docs: https://claude.ai/artifac
 - Proteção contra azar: +2% de chance de raro+ por lote sem sorte, até 15%; zera quando sai algo raro.
 - Mesma semente, mesmo lote (base do "Lote do dia").
 
+## Oficina, loja e dívida (protótipo, em `scripts/core/`)
+
+- Cada item achado tem um estado (quebrado, sujo, bom, impecável) que multiplica o valor; a bancada tem 6 horas por dia para limpar, consertar ou restaurar (`data/workshop.json`).
+- A loja tem 10 lugares na vitrine e 10 clientes por dia, de 4 tipos, que compram, pechincham ou desistem conforme o preço (`data/shop.json`). Penhor e ferro-velho pagam metade do valor na hora.
+- A dívida do tio Ray vence todo domingo, em parcelas que crescem de US$ 1.000 a US$ 15.000 em 10 semanas; atrasar dá juros, nunca fim de jogo (`data/debt.json`).
+- O simulador joga a campanha inteira: quem joga bem paga tudo; quem ignora a oficina paga, mas no limite; quem não compra nada fica para trás.
+
 ## Escopo do lançamento
 
 1 cidade, cerca de 250 itens, 20 perfis de dono, 6 rivais, 15 coleções, 6 minijogos, 15 a 20 faixas de música, inglês e português.

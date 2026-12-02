@@ -1,14 +1,21 @@
 extends RefCounted
-## Estado de uma partida do protótipo: dinheiro, dia, lote atual e rivais.
-## Ciclo: preparar lote (espiar) -> leilão -> se o jogador ganhou, abrir -> próximo lote.
-## Provisório: ao abrir, os itens são vendidos na hora pelo valor de mercado
-## (a loja e a avaliação são de outra frente).
+## Estado de uma partida do protótipo: dinheiro, dia, lote atual, rivais, estoque e dívida.
+## Ciclo do dia:
+##   manhã: para cada lote, preparar (espiar) -> leilão -> se o jogador ganhou, abrir;
+##   tarde: oficina (consertar/limpar) e vitrine (preços);
+##   loja: clientes compram ou pechincham;
+##   fechamento: resumo do dia e, no domingo, a parcela da dívida.
+## Os itens abertos vão para o estoque; só viram dinheiro quando vendidos.
 
 const LotGenerator := preload("res://scripts/core/lot_generator.gd")
 const LuckState := preload("res://scripts/core/luck_state.gd")
 const Rival := preload("res://scripts/core/rival.gd")
 const Auction := preload("res://scripts/core/auction.gd")
 const Reveal := preload("res://scripts/core/reveal.gd")
+const JsonData := preload("res://scripts/core/json_data.gd")
+const Workshop := preload("res://scripts/core/workshop.gd")
+const Shop := preload("res://scripts/core/shop.gd")
+const Debt := preload("res://scripts/core/debt.gd")
 
 var config: Dictionary
 var db
@@ -27,8 +34,19 @@ var lot_seed: int = 0
 var auction
 var day_log: Array = []  ## um resumo por lote do dia
 
+var workshop
+var shop
+var debt
+var inventory: Array = []  ## itens achados: {uid, item, condition, price, on_display, polish_tried}
+var _next_uid: int = 1
+var day_stats: Dictionary = {}  ## números do dia para o fechamento
+var sales_log: Array = []  ## vendas do dia: {name, price, value, how}
+var _workshop_rng := RandomNumberGenerator.new()
 
-func _init(item_db, auction_config: Dictionary, rivals_data: Dictionary, rarities_config: Dictionary, seed_value: int) -> void:
+
+## extra (opcional): {"workshop", "shop", "debt"} com as configurações; sem isso, lê de data/.
+func _init(item_db, auction_config: Dictionary, rivals_data: Dictionary, rarities_config: Dictionary, seed_value: int,
+		extra: Dictionary = {}) -> void:
 	db = item_db
 	config = auction_config
 	generator = LotGenerator.new(db)
@@ -37,6 +55,10 @@ func _init(item_db, auction_config: Dictionary, rivals_data: Dictionary, raritie
 	money = int(config["start_money"])
 	for r in rivals_data.get("rivals", []):
 		rivals.append(Rival.new(r))
+	workshop = Workshop.new(extra.get("workshop", JsonData.read("res://data/workshop.json")))
+	shop = Shop.new(extra.get("shop", JsonData.read("res://data/shop.json")))
+	debt = Debt.new(extra.get("debt", JsonData.read("res://data/debt.json")))
+	_start_day_state()
 
 
 ## Gera o próximo depósito e o que dá para ver da porta. Os rivais já formam a opinião deles.
@@ -81,15 +103,27 @@ func settle_auction() -> void:
 	}
 	if player_won():
 		money -= auction.price
+		day_stats["spent_auctions"] += auction.price
 	day_log.append(entry)
 
 
-## Abre o lote comprado: devolve o plano de revelação e vende os itens (provisório).
+## Abre o lote comprado: devolve o plano de revelação. Cada item ganha um estado de conservação
+## (sorteado pela semente do lote) e vai para o estoque, com etiqueta no valor de mercado.
+## Cada passo do plano traz "entry", o item como ficou no estoque.
 func open_lot() -> Array:
 	assert(player_won(), "Só abre lote que o jogador comprou")
 	luck.register_lot(lot["has_rare_or_better"])
-	money += int(lot["total_value"])
-	return reveal.plan(lot, lot_seed + 2)
+	var steps: Array = reveal.plan(lot, lot_seed + 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = lot_seed + 3
+	for step in steps:
+		var entry := {"uid": _next_uid, "item": step["item"], "condition": workshop.roll_condition(rng),
+			"price": 0, "on_display": false, "polish_tried": false}
+		_next_uid += 1
+		entry["price"] = shop.default_price(value_of(entry))
+		inventory.append(entry)
+		step["entry"] = entry
+	return steps
 
 
 func is_day_over() -> bool:
@@ -101,12 +135,148 @@ func advance_lot() -> void:
 	auction = null
 
 
+## Pula os lotes que faltam (por exemplo, quando não há dinheiro para o lance inicial).
+func skip_rest_of_auctions() -> void:
+	lot_index = int(config["lots_per_day"])
+	auction = null
+
+
+## Sem dinheiro para leilão e sem nada para vender: fim da partida.
+func is_broke() -> bool:
+	return money < int(config["start_price"]) and inventory.is_empty()
+
+
 func start_next_day() -> void:
 	day += 1
 	lot_index = 0
 	day_log.clear()
 	for r in rivals:
 		r.reset_day()
+	_start_day_state()
+
+
+func _start_day_state() -> void:
+	workshop.reset_day()
+	_workshop_rng.seed = hash("%d:%d:oficina" % [run_seed, day])
+	sales_log.clear()
+	day_stats = {"money_start": money, "spent_auctions": 0, "spent_workshop": 0, "sales": 0, "debt": {}}
+
+
+# ---------- estoque, oficina e vitrine ----------
+
+func value_of(entry: Dictionary) -> int:
+	return workshop.market_value(entry)
+
+
+func displayed() -> Array:
+	return inventory.filter(func(e): return e["on_display"])
+
+
+func display_free_slots() -> int:
+	return int(shop.config["display_slots"]) - displayed().size()
+
+
+## Aplica uma ação da oficina e cobra o material. Retorna o resultado de Workshop.apply().
+func workshop_apply(entry: Dictionary, action_id: String) -> Dictionary:
+	var result: Dictionary = workshop.apply(entry, action_id, money, _workshop_rng)
+	if result["ok"]:
+		money -= int(result["cost"])
+		day_stats["spent_workshop"] += int(result["cost"])
+		# Etiqueta acompanha o novo valor, mantendo a margem que o jogador escolheu.
+		var factor := float(entry["price"]) / maxf(result["value_before"], 1)
+		entry["price"] = Shop.round_price(result["value_after"] * factor)
+	return result
+
+
+## Põe ou tira da vitrine. Retorna false se a vitrine está cheia.
+func set_on_display(entry: Dictionary, on: bool) -> bool:
+	if on and not entry["on_display"] and display_free_slots() <= 0:
+		return false
+	entry["on_display"] = on
+	return true
+
+
+func change_price(entry: Dictionary, steps: int) -> void:
+	entry["price"] = shop.adjust_price(int(entry["price"]), value_of(entry), steps)
+
+
+## Enche os lugares vazios da vitrine com os itens mais valiosos do estoque.
+func fill_display() -> void:
+	var waiting := inventory.filter(func(e): return not e["on_display"])
+	waiting.sort_custom(func(a, b): return value_of(a) > value_of(b))
+	for e in waiting:
+		if display_free_slots() <= 0:
+			break
+		e["on_display"] = true
+
+
+## Venda rápida na loja de penhores: metade do valor, na hora.
+func pawn(entry: Dictionary) -> int:
+	var price: int = shop.pawn_price(value_of(entry))
+	_sell(entry, price, "penhor")
+	return price
+
+
+## Leva para o ferro-velho todos os itens comuns que não estão na vitrine. Retorna {count, total}.
+func sell_junk() -> Dictionary:
+	var junk := inventory.filter(func(e): return not e["on_display"] and e["item"]["rarity"] == "common")
+	var total := 0
+	for e in junk:
+		total += pawn(e)
+	return {"count": junk.size(), "total": total}
+
+
+# ---------- loja ----------
+
+func open_shop() -> void:
+	shop.start_day(hash("%d:%d:loja" % [run_seed, day]))
+
+
+func shop_has_customers() -> bool:
+	return shop.customers_left() > 0
+
+
+## Atende o próximo cliente. Venda direta já entra no caixa; contraproposta espera answer_offer().
+func shop_next() -> Dictionary:
+	var shelf: Array = []
+	for e in displayed():
+		shelf.append({"entry": e, "value": value_of(e)})
+	var event: Dictionary = shop.next_customer(shelf)
+	if event.get("type", "") == "sale":
+		_sell(event["entry"], int(event["price"]), "loja")
+	return event
+
+
+func shop_answer_offer(accept: bool) -> Dictionary:
+	var event: Dictionary = shop.answer_offer(accept)
+	if accept:
+		_sell(event["entry"], int(event["offer"]), "loja")
+	return event
+
+
+func _sell(entry: Dictionary, price: int, how: String) -> void:
+	inventory.erase(entry)
+	money += price
+	day_stats["sales"] += price
+	sales_log.append({"name": entry["item"]["name"], "price": price, "value": value_of(entry), "how": how})
+
+
+# ---------- fechamento do dia ----------
+
+## Fecha o dia: no domingo, cobra a parcela da dívida. Retorna o resumo do dia.
+func close_day() -> Dictionary:
+	if debt.is_due(day):
+		var result: Dictionary = debt.settle(money)
+		money -= int(result["paid"])
+		day_stats["debt"] = result
+	var stock_value := 0
+	for e in inventory:
+		stock_value += value_of(e)
+	var summary := day_stats.duplicate()
+	summary["money_end"] = money
+	summary["stock_value"] = stock_value
+	summary["stock_count"] = inventory.size()
+	return summary
 
 
 func rival_name(rival_id: String) -> String:
