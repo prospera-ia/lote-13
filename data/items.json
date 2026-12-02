@@ -1,0 +1,24 @@
+{
+  "_comment": "Banco de itens. Valores em dólares. rarity: common, uncommon, rare, epic, legendary. tags ligam o item aos perfis de dono.",
+  "items": [
+    {"id": "acoustic_guitar", "name": "Violão acústico", "rarity": "uncommon", "base_value": 180, "tags": ["musician"]},
+    {"id": "vinyl_box", "name": "Caixa de discos de vinil", "rarity": "common", "base_value": 40, "tags": ["musician", "generic"]},
+    {"id": "signed_tour_poster", "name": "Cartaz de turnê autografado", "rarity": "rare", "base_value": 650, "tags": ["musician"]},
+    {"id": "vintage_tube_amp", "name": "Amplificador valvulado de 1965", "rarity": "epic", "base_value": 2400, "tags": ["musician"]},
+    {"id": "first_press_record", "name": "Primeira prensagem de um disco lendário", "rarity": "legendary", "base_value": 9000, "tags": ["musician"]},
+    {"id": "socket_set", "name": "Jogo de soquetes", "rarity": "common", "base_value": 35, "tags": ["mechanic"]},
+    {"id": "tool_chest", "name": "Gaveteiro de ferramentas", "rarity": "uncommon", "base_value": 220, "tags": ["mechanic"]},
+    {"id": "classic_hubcaps", "name": "Calotas de carro clássico", "rarity": "rare", "base_value": 500, "tags": ["mechanic"]},
+    {"id": "racing_engine_block", "name": "Bloco de motor de corrida", "rarity": "epic", "base_value": 3100, "tags": ["mechanic"]},
+    {"id": "barn_find_motorcycle", "name": "Moto antiga esquecida num celeiro", "rarity": "legendary", "base_value": 12000, "tags": ["mechanic"]},
+    {"id": "action_figure_lot", "name": "Lote de bonecos de ação", "rarity": "common", "base_value": 30, "tags": ["toy_collector", "generic"]},
+    {"id": "tin_robot", "name": "Robô de lata dos anos 1950", "rarity": "rare", "base_value": 800, "tags": ["toy_collector"]},
+    {"id": "sealed_console", "name": "Videogame lacrado na caixa", "rarity": "epic", "base_value": 2800, "tags": ["toy_collector"]},
+    {"id": "prototype_toy", "name": "Protótipo de brinquedo nunca lançado", "rarity": "legendary", "base_value": 10000, "tags": ["toy_collector"]},
+    {"id": "old_lamp", "name": "Abajur velho", "rarity": "common", "base_value": 15, "tags": ["generic"]},
+    {"id": "kitchen_box", "name": "Caixa de utensílios de cozinha", "rarity": "common", "base_value": 20, "tags": ["generic"]},
+    {"id": "winter_clothes", "name": "Sacos de roupa de inverno", "rarity": "common", "base_value": 12, "tags": ["generic"]},
+    {"id": "silver_cutlery", "name": "Faqueiro de prata", "rarity": "uncommon", "base_value": 260, "tags": ["generic"]},
+    {"id": "pocket_watch", "name": "Relógio de bolso", "rarity": "rare", "base_value": 700, "tags": ["generic"]}
+  ]
+}
