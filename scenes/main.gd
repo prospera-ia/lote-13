@@ -1,6 +1,7 @@
 extends Control
 ## Protótipo: o ciclo do dia inteiro. Manhã: espiar, leilão às cegas e abertura das caixas.
 ## Tarde: galpão (oficina e vitrine). Depois: loja com clientes. Fechamento: resumo e, no domingo, a dívida.
+## Noite: o Porão (loja clandestina) e o mapa para viajar ao Rio de Janeiro ou a Bangkok.
 ## Visual provisório (caixas coloridas e texto). As regras ficam em scripts/core/;
 ## esta cena só mostra o estado e repassa os comandos do jogador.
 ## Controles: Espaço = ação principal (lance, abrir, continuar, aceitar); Esc = desistir do leilão ou recusar oferta.
@@ -10,7 +11,7 @@ const JsonData := preload("res://scripts/core/json_data.gd")
 const GameSession := preload("res://scripts/core/game_session.gd")
 const Auction := preload("res://scripts/core/auction.gd")
 
-enum Phase { PEEK, AUCTION, SOLD, OPENING, WORKSHOP, SHOP, DAY_END, BROKE }
+enum Phase { PEEK, AUCTION, SOLD, OPENING, WORKSHOP, SHOP, DAY_END, BROKE, NIGHT, BACK_ROOM, SEALED }
 
 const TICK_SECONDS_SKIP := 0.12 ## depois que o jogador desiste (o ritmo normal vem de data/auction.json)
 const DOOR_SECONDS := 1.8       ## tempo da porta de enrolar subindo
@@ -18,6 +19,7 @@ const CALLS := ["Dou-lhe uma...", "Dou-lhe duas...", "Dou-lhe três..."]
 const BOX_CLOSED := Color("#6b5a45")
 const BOX_LIT := Color("#a08a66")
 const SHOP_TICK_SECONDS := 1.6  ## tempo entre um cliente e outro na loja
+const ENVELOPE_SECONDS := 1.1   ## tempo entre a abertura de um envelope e outro (Bangkok)
 
 var _session
 var _rarities: Dictionary
@@ -55,6 +57,10 @@ var _token_button: Button
 var _unit: PanelContainer
 var _list_scroll: ScrollContainer
 var _list: VBoxContainer
+var _bg: ColorRect
+var _sealed_row: HBoxContainer
+var _sealed_box: SpinBox
+var _night_note := ""  ## o que aconteceu no Porão ou no mapa, mostrado no alto da lista da noite
 
 
 func _ready() -> void:
@@ -73,6 +79,7 @@ func _build_ui() -> void:
 	for child in get_children():
 		child.queue_free()
 	var bg := ColorRect.new()
+	_bg = bg
 	bg.color = Color("#1d1a17")
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
@@ -146,6 +153,7 @@ func _build_ui() -> void:
 	root.add_child(_big)
 
 	_build_bid_row(root)
+	_build_sealed_row(root)
 
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -215,6 +223,37 @@ func _bid_button(parent: Control, width: int) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	parent.add_child(b)
 	return b
+
+
+## Linha do leilão de envelope (Bangkok): sem relógio, então dá para digitar com calma.
+func _build_sealed_row(root: Control) -> void:
+	_sealed_row = HBoxContainer.new()
+	_sealed_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_sealed_row.add_theme_constant_override("separation", 16)
+	_sealed_row.visible = false
+	root.add_child(_sealed_row)
+	var label := _label(28, Color("#c9b99a"))
+	label.text = "Valor no envelope:"
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_sealed_row.add_child(label)
+	for step in [-100, -10]:
+		var b := _bid_button(_sealed_row, 90)
+		b.text = str(step)
+		b.pressed.connect(func() -> void: _sealed_box.value += step)
+	_sealed_box = SpinBox.new()
+	_sealed_box.prefix = "US$"
+	_sealed_box.step = 10
+	_sealed_box.custom_minimum_size = Vector2(260, 60)
+	_sealed_box.get_line_edit().add_theme_font_size_override("font_size", 30)
+	# Enter no campo confirma o valor e devolve o teclado (Espaço entrega o envelope).
+	_sealed_box.get_line_edit().text_submitted.connect(func(_t: String) -> void:
+		_sealed_box.apply()
+		_sealed_box.get_line_edit().release_focus())
+	_sealed_row.add_child(_sealed_box)
+	for step in [10, 100]:
+		var b := _bid_button(_sealed_row, 90)
+		b.text = "+%d" % step
+		b.pressed.connect(func() -> void: _sealed_box.value += step)
 
 
 ## Porta de enrolar de metal: faixas horizontais e o número do box.
@@ -290,26 +329,34 @@ func _set_buttons(main_text: String, second_text: String = "") -> void:
 	_second_button.text = second_text
 	_second_button.visible = second_text != ""
 	_bid_row.visible = _phase == Phase.AUCTION and not _player_out and not _custom_open
+	_sealed_row.visible = _phase == Phase.SEALED and _session.auction != null and not _session.auction.finished
 	_custom_row.visible = _phase == Phase.AUCTION and _custom_open
 
 
 func _update_status() -> void:
 	var s = _session
-	var lots := int(s.config["lots_per_day"])
+	var lots: int = s.lots_today()
 	var moment := "Lote %d de %d" % [mini(s.lot_index + 1, lots), lots]
+	if s.is_private_lot():
+		moment = "Leilão privado"
 	if _phase == Phase.WORKSHOP:
 		moment = "Tarde no galpão"
 	elif _phase == Phase.SHOP:
 		moment = "Loja aberta"
 	elif _phase == Phase.DAY_END:
 		moment = "Fechamento"
+	elif _phase in [Phase.NIGHT, Phase.BACK_ROOM]:
+		moment = "Noite"
 	var debt_text := "Dívida quitada!"
 	if s.debt.remaining > 0:
 		var days_left: int = s.debt.days_until_due(s.day)
 		debt_text = "Parcela de domingo: %s (%s)" % [_money(s.debt.amount_due()),
 			"vence hoje" if days_left == 0 else "faltam %d dias" % days_left]
-	_status.text = "%s, dia %d   ·   %s   ·   Dinheiro: %s   ·   %s   ·   Azar: +%d%%   ·   Fichas de lance extra: %d" % [
-		s.debt.weekday_name(s.day), s.day, moment, _money(s.money), debt_text, int(s.luck.pity_bonus * 100), s.extra_bid_tokens]
+	var city: Dictionary = s.travel.city()
+	_status.text = "%s   ·   %s, dia %d   ·   %s   ·   Dinheiro: %s   ·   %s   ·   Azar: +%d%%   ·   Fichas: %d" % [
+		city["name"], s.debt.weekday_name(s.day), s.day, moment, _money(s.money), debt_text, int(s.luck.pity_bonus * 100), s.extra_bid_tokens]
+	# Placeholder da arte: cada cidade tinge o fundo com a sua cor.
+	_bg.color = Color("#1d1a17").lerp(Color(city.get("color", "#1d1a17")), 0.18)
 
 
 ## Alterna o meio da tela entre o depósito (caixas + texto) e a lista do galpão.
@@ -354,7 +401,7 @@ func _start_peek() -> void:
 	_phase = Phase.PEEK
 	_player_out = false
 	var lot: Dictionary = _session.prepare_lot()
-	_peek_left = float(_session.config["peek_seconds"])
+	_peek_left = _session.peek_seconds()
 	_update_status()
 	_title.text = "A porta está subindo... Você pode olhar de fora, sem entrar."
 	_door.get_node("Number").text = "BOX %d" % (100 + _session.day * 10 + _session.lot_index + 3)
@@ -373,6 +420,16 @@ func _start_peek() -> void:
 	lines.append("[b]Os rivais:[/b]")
 	for t in lot["tells"]:
 		lines.append("  • %s" % t["text"])
+	for r in _session.rivals:
+		var file: Dictionary = _session.rival_file(r.id())
+		if not file.is_empty():
+			lines.append("  [color=#b48ae0]Ficha do Porão: %s tem %s hoje e entende de %s.[/color]" % [
+				file["name"], _money(int(file["budget"])), ", ".join(PackedStringArray(file["specialties"])) if not file["specialties"].is_empty() else "um pouco de tudo"])
+	if lot.get("private", false):
+		lines.insert(0, "[color=#b48ae0][b]Leilão privado (convite do Porão):[/b] mais chance de coisa rara, e os rivais vieram com todo o dinheiro.[/color]\n")
+	if _session.travel.is_sealed():
+		lines.append("")
+		lines.append("[i]Aqui o leilão é silencioso: cada um escreve um único lance num envelope. Quem escreveu mais leva e paga o que escreveu.[/i]")
 	_info.text = "\n".join(PackedStringArray(lines))
 	_big.text = ""
 	_set_buttons("Ir para o leilão  [Espaço]")
@@ -380,8 +437,11 @@ func _start_peek() -> void:
 
 func _start_auction() -> void:
 	_skip_door()
-	_phase = Phase.AUCTION
 	_session.start_auction()
+	if _session.auction.is_sealed():
+		_start_sealed()
+		return
+	_phase = Phase.AUCTION
 	_tick_left = _tick_seconds()
 	_title.text = "Leilão! Lance inicial: %s" % _money(int(_session.config["start_price"]))
 	_info.text = "[b]Leiloeiro:[/b] Quem dá %s por este depósito?" % _money(_session.auction.next_bid())
@@ -522,7 +582,7 @@ func _auction_tick() -> void:
 
 ## Ritmo do leiloeiro (data/auction.json): acelera quando o lance esquenta.
 func _tick_seconds() -> float:
-	var cfg: Dictionary = _session.config
+	var cfg: Dictionary = _session.auction.config if _session.auction != null else _session.config
 	var hot: bool = _session.auction != null and _session.auction.price >= int(cfg["hot_price"])
 	return float(cfg["tick_seconds_hot"] if hot else cfg["tick_seconds"])
 
@@ -870,6 +930,12 @@ func _show_day_end() -> void:
 	lines.append("  Pago em leilões: %s" % _money(int(summary["spent_auctions"])))
 	lines.append("  Material da oficina: %s" % _money(int(summary["spent_workshop"])))
 	lines.append("  Vendas (loja, penhor e ferro-velho): %s" % _money(int(summary["sales"])))
+	if int(summary["back_room"]) > 0:
+		lines.append("  Gasto no Porão: %s" % _money(int(summary["back_room"])))
+	if int(summary["travel"]) > 0:
+		lines.append("  Passagem: %s" % _money(int(summary["travel"])))
+	if int(summary["lodging"]) > 0:
+		lines.append("  Hospedagem em %s: %s" % [_session.travel.city()["name"], _money(int(summary["lodging"]))])
 	lines.append("  No galpão: %d itens, valendo %s" % [int(summary["stock_count"]), _money(int(summary["stock_value"]))])
 	var debt: Dictionary = summary["debt"]
 	if not debt.is_empty():
@@ -885,7 +951,7 @@ func _show_day_end() -> void:
 			lines.append("[color=#f2d16b][b]A dívida do tio Ray está quitada![/b][/color]")
 	_info.text = "\n".join(PackedStringArray(lines))
 	_big.text = "Dinheiro no fim do dia: %s" % _money(_session.money)
-	_set_buttons("Começar o dia %d  [Espaço]" % (_session.day + 1))
+	_set_buttons("Cair a noite  [Espaço]")
 
 
 func _show_broke() -> void:
@@ -894,6 +960,193 @@ func _show_broke() -> void:
 	_title.text = "Sem dinheiro nem para o lance inicial."
 	_big.text = "Fim da partida no dia %d" % _session.day
 	_set_buttons("Recomeçar  [Espaço]")
+
+
+# ---------- leilão de envelope (Bangkok) ----------
+
+func _start_sealed() -> void:
+	_phase = Phase.SEALED
+	var a = _session.auction
+	_title.text = "Leilão silencioso. Escreva um único lance e entregue o envelope."
+	_info.text = "[b]Leiloeira:[/b] Os envelopes abrem todos juntos. Quem escreveu mais leva e paga o que escreveu. Empate fica com quem entregou antes.\n"
+	_sealed_box.min_value = a.min_bid()
+	_sealed_box.max_value = maxi(a.min_bid(), _session.money)
+	_sealed_box.value = a.min_bid()
+	_big.text = "Mínimo: %s   ·   Seu dinheiro: %s" % [_money(a.min_bid()), _money(_session.money)]
+	_set_buttons("Entregar envelope  [Espaço]", "Não participar  [Esc]")
+	_main_button.disabled = _session.money < a.min_bid()
+
+
+## Entrega o envelope (0 = não participa) e abre um por um, do menor para o maior.
+func _submit_envelope(amount: int) -> void:
+	var a = _session.auction
+	if a.finished or not a.player_submit(_session.money, amount):
+		return
+	_set_buttons("Abrindo os envelopes...")
+	_main_button.disabled = true
+	_info.append_text("\n[i]%s[/i]" % ("Você entregou o seu envelope." if amount > 0 else "Você não participou deste lote."))
+	for env in a.envelopes:
+		await get_tree().create_timer(ENVELOPE_SECONDS).timeout
+		var mine: bool = env["who"] == a.PLAYER
+		_info.append_text("\n%s%s: %s%s" % ["[color=#f2d16b][b]" if mine else "", _session.rival_name(env["who"]),
+			_money(int(env["amount"])), "[/b][/color]" if mine else ""])
+		_big.text = "Maior envelope até agora: %s" % _money(int(env["amount"]))
+	if a.envelopes.is_empty():
+		await get_tree().create_timer(ENVELOPE_SECONDS).timeout
+	_end_auction()
+
+
+# ---------- noite: o Porão e o mapa ----------
+
+func _start_night() -> void:
+	_phase = Phase.NIGHT
+	_show_list(true)
+	_title.text = "Noite. A cidade fecha; algumas portas abrem."
+	_refresh_night()
+
+
+func _refresh_night() -> void:
+	_update_status()
+	var s = _session
+	for child in _list.get_children():
+		child.queue_free()
+	if _night_note != "":
+		var note := _label(24, Color("#f2d16b"))
+		note.text = _night_note
+		_list.add_child(note)
+	_list.add_child(_heading("O Porão"))
+	var room := HBoxContainer.new()
+	room.add_theme_constant_override("separation", 12)
+	var line := _label(22, Color("#f3e6c8"))
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	room.add_child(line)
+	if not s.travel.is_home():
+		line.text = "O Porão fica em Dry Hollow, nos fundos da lavanderia. Daqui não dá para ir."
+	elif s.back_room_open():
+		line.text = "Nos fundos da lavanderia, uma luz acesa atrás da porta sem placa."
+		_small_button(room, "Descer ao Porão", _start_back_room)
+	else:
+		line.text = s.back_room.config["lines"]["closed"]
+	_list.add_child(room)
+	_list.add_child(_heading("Mapa"))
+	for c in s.travel.cities():
+		_list.add_child(_city_row(c))
+	_big.text = ""
+	_set_buttons("Dormir e começar o dia %d  [Espaço]" % (s.day + 1))
+
+
+func _heading(text: String) -> Label:
+	var h := _label(30, Color("#c9b99a"))
+	h.text = text
+	return h
+
+
+## Uma cidade do mapa: aparece desde o primeiro dia, com o preço; viaja quando couber no bolso.
+func _city_row(c: Dictionary) -> Control:
+	var s = _session
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var swatch := ColorRect.new()
+	swatch.color = Color(c["color"])
+	swatch.custom_minimum_size = Vector2(28, 28)
+	row.add_child(swatch)
+	var desc := _label(22, Color("#f3e6c8"))
+	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var id: String = c["id"]
+	var here: bool = id == s.travel.current
+	var price: int = s.ticket_price(id)
+	var cost_text := ""
+	if id != s.travel.home_id():
+		cost_text = "  ·  Passagem de ida e volta: %s, hotel: %s por noite" % [_money(price), _money(int(c["lodging_per_day"]))]
+	desc.text = "%s (%s)%s%s\n%s" % [c["name"], c["country"], "  ·  VOCÊ ESTÁ AQUI" if here else "", cost_text, c["blurb"]]
+	row.add_child(desc)
+	if not here:
+		var reason: String = s.travel_block_reason(id)
+		var text := "Voltar para casa" if id == s.travel.home_id() else "Viajar"
+		if reason == "falta dinheiro":
+			text = "Faltam %s" % _money(price - s.money)
+		elif reason != "":
+			text = _cap(reason)
+		var b := _small_button(row, text, func() -> void: _travel(id))
+		b.disabled = reason != ""
+	return row
+
+
+func _travel(city_id: String) -> void:
+	var price: int = _session.ticket_price(city_id)
+	if _session.travel_to(city_id):
+		var c: Dictionary = _session.travel.city()
+		if price > 0:
+			_night_note = "Malas prontas. Amanhã cedo você acorda em %s. Passagem: %s." % [c["name"], _money(price)]
+		else:
+			_night_note = "De volta para casa. Amanhã cedo, %s." % c["name"]
+		_flash_screen(Color(c["color"]), 0.8)
+	_refresh_night()
+
+
+func _start_back_room() -> void:
+	_phase = Phase.BACK_ROOM
+	_title.text = "O Porão"
+	_night_note = ""
+	_refresh_back_room()
+
+
+func _refresh_back_room() -> void:
+	_update_status()
+	_bg.color = Color("#221a24")  # placeholder: o Porão tem luz arroxeada
+	var s = _session
+	for child in _list.get_children():
+		child.queue_free()
+	var welcome := _label(24, Color("#d8c7f0"))
+	welcome.text = s.back_room.config["lines"]["welcome"]
+	_list.add_child(welcome)
+	if _night_note != "":
+		var note := _label(22, Color("#f2d16b"))
+		note.text = _night_note
+		_list.add_child(note)
+	var hint := _label(18, Color("#8f8370"))
+	hint.text = "Só dinheiro do jogo. Os preços sobem conforme você enriquece. Nada daqui vale no leilão do dia."
+	_list.add_child(hint)
+	for g in s.back_room.goods():
+		if g["effect"] == "rival_file":
+			for r in s.rivals:
+				_list.add_child(_good_row(g, r.id(), "%s: %s" % [g["name"], r.display_name()]))
+		else:
+			_list.add_child(_good_row(g, "", g["name"]))
+	_big.text = ""
+	_set_buttons("Subir de volta  [Espaço]")
+
+
+func _good_row(g: Dictionary, target: String, title: String) -> Control:
+	var s = _session
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var desc := _label(20, Color("#f3e6c8"))
+	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var id: String = g["id"]
+	desc.text = "%s  ·  %s  ·  restam %d esta semana\n%s" % [title, _money(s.back_room_price(id)),
+		maxi(s.back_room.left_this_week(id, s.week()), 0), g["desc"]]
+	row.add_child(desc)
+	var reason: String = s.back_room_block_reason(id)
+	var b := _small_button(row, "Comprar" if reason == "" else _cap(reason), func() -> void: _buy(id, target, title))
+	b.disabled = reason != ""
+	return row
+
+
+func _buy(good_id: String, target: String, title: String) -> void:
+	var r: Dictionary = _session.back_room_buy(good_id, target)
+	if not r["ok"]:
+		return
+	_night_note = "Comprado: %s, por %s." % [title, _money(int(r["price"]))]
+	if r.has("rumor"):
+		_night_note = "A Corretora baixa a voz: %s" % r["rumor"]["text"]
+	if r.has("catalog"):
+		var names: Array = []
+		for i in r["catalog"].size():
+			names.append("lote %d: %s" % [i + 1, r["catalog"][i]])
+		_night_note = "Catálogo de amanhã (%s): %s." % [_session.travel.city()["name"], "; ".join(PackedStringArray(names))]
+	_flash_screen(Color("#a64de6"), 0.4)
+	_refresh_back_room()
 
 
 # ---------- comandos ----------
@@ -923,9 +1176,20 @@ func _on_main_pressed() -> void:
 			elif not _session.shop_has_customers():
 				_show_day_end()
 		Phase.DAY_END:
+			_start_night()
+		Phase.NIGHT:
 			_session.start_next_day()
 			_auction_note = ""
+			_night_note = ""
 			_start_peek()
+		Phase.BACK_ROOM:
+			_start_night()
+		Phase.SEALED:
+			var edit: LineEdit = _sealed_box.get_line_edit()
+			if edit.has_focus():  # valor digitado: confirma o texto antes de ler
+				_sealed_box.apply()
+				edit.release_focus()
+			_submit_envelope(int(_sealed_box.value))
 		Phase.BROKE:
 			get_tree().reload_current_scene()
 
@@ -938,6 +1202,9 @@ func _on_second_pressed() -> void:
 		return
 	if _phase == Phase.SHOP and not _session.shop.pending_offer.is_empty():
 		_answer_offer(false)
+		return
+	if _phase == Phase.SEALED:
+		_submit_envelope(0)
 		return
 	if _phase == Phase.AUCTION and not _player_out:
 		_player_out = true
@@ -968,7 +1235,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("ui_accept") and _main_button.visible and not _main_button.disabled:
 		_on_main_pressed()
-	elif event.is_action_pressed("ui_cancel") and _second_button.visible and _phase in [Phase.AUCTION, Phase.SHOP]:
+	elif event.is_action_pressed("ui_cancel") and _second_button.visible and _phase in [Phase.AUCTION, Phase.SHOP, Phase.SEALED]:
 		_on_second_pressed()
 
 
@@ -981,6 +1248,10 @@ func _money(value: int) -> String:
 		out = "." + digits.substr(digits.length() - 3) + out
 		digits = digits.substr(0, digits.length() - 3)
 	return "%sUS$ %s%s" % ["-" if value < 0 else "", digits, out]
+
+
+func _cap(text: String) -> String:
+	return text.substr(0, 1).to_upper() + text.substr(1)
 
 
 func _color_of(item: Dictionary) -> String:
