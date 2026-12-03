@@ -366,7 +366,7 @@ func _refresh_auction() -> void:
 		_main_button.text = "Seus lances acabaram"
 	elif minimum > _session.money:
 		_main_button.text = "Dinheiro insuficiente"
-	_bids_label.text = "Lances: %d de %d" % [left, a.max_bids() + a.player_extra_bids]
+	_bids_label.text = "Restam %d de %d lances" % [left, a.max_bids() + a.player_extra_bids]
 	var raises: Array = _session.config.get("quick_bid_raises", [0.1, 0.25, 0.5])
 	for i in _quick_buttons.size():
 		var amount: int = a.quick_bid_amount(float(raises[i]))
