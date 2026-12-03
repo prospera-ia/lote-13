@@ -1,0 +1,8 @@
+{
+  "_comment": "Dívida que o tio Ray deixou com o dono da maior rede de depósitos da região. Uma parcela vence no fim de cada domingo (dia 7, 14, 21...); installments = valor de cada semana (começa leve e cresce, porque na primeira semana o jogador ainda tem pouco dinheiro). O total da dívida é a soma das parcelas. Se não houver dinheiro para tudo, paga o que der guardando keep_cash para os lances de segunda; o resto atrasa, entra na próxima parcela com juros de late_interest e o cobrador faz uma visita. Atrasar nunca encerra o jogo.",
+  "installments": [1000, 2500, 4000, 5500, 7000, 8500, 10000, 11500, 13000, 15000],
+  "days_per_week": 7,
+  "late_interest": 0.1,
+  "keep_cash": 2000,
+  "weekdays": ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
+}

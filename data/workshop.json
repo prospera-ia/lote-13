@@ -1,0 +1,16 @@
+{
+  "_comment": "Oficina (protótipo). Cada item achado ganha um estado de conservação, sorteado pela semente do lote. mult = quanto do valor de mercado o item vale nesse estado. hours_per_day = horas de bancada por dia. Ações: from/to = estado antes e depois; hours = horas de bancada; cost_share = custo de material em fração do valor base do item; chance = chance de dar certo (se falhar, o item continua como estava e não dá para tentar de novo).",
+  "hours_per_day": 6,
+  "condition_weights": {"broken": 15, "dirty": 45, "good": 30, "mint": 10},
+  "conditions": {
+    "broken": {"label": "Quebrado", "mult": 0.3, "order": 0},
+    "dirty": {"label": "Sujo", "mult": 0.6, "order": 1},
+    "good": {"label": "Bom", "mult": 1.0, "order": 2},
+    "mint": {"label": "Impecável", "mult": 1.4, "order": 3}
+  },
+  "actions": {
+    "clean": {"label": "Limpar", "from": "dirty", "to": "good", "hours": 1, "cost_share": 0.0, "chance": 1.0},
+    "repair": {"label": "Consertar", "from": "broken", "to": "good", "hours": 2, "cost_share": 0.2, "chance": 1.0},
+    "polish": {"label": "Restaurar", "from": "good", "to": "mint", "hours": 2, "cost_share": 0.05, "chance": 0.5}
+  }
+}

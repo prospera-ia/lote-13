@@ -1,0 +1,24 @@
+{
+  "_comment": "Loja (protótipo). display_slots = itens que cabem na vitrine. customers_per_day = clientes que entram por dia. pawn_share = fração do valor que a loja de penhores e o ferro-velho pagam na hora. haggle_margin = se o preço passar do que o cliente aceita pagar em até essa fração, ele faz uma contraproposta; acima disso, vai embora. price_step = quanto cada clique muda o preço. min/max_price_factor = limites do preço em relação ao valor. Clientes: weight = frequência; pay_min/pay_max = quanto aceita pagar, em fração do valor; likes = interesse por raridade.",
+  "display_slots": 10,
+  "customers_per_day": 10,
+  "pawn_share": 0.5,
+  "haggle_margin": 0.3,
+  "price_step": 0.1,
+  "min_price_factor": 0.5,
+  "max_price_factor": 2.0,
+  "customers": [
+    {"id": "haggler", "label": "O pechincheiro", "weight": 40, "pay_min": 0.7, "pay_max": 1.0,
+     "likes": {"common": 3, "uncommon": 2, "rare": 1, "epic": 0.5, "legendary": 0.2},
+     "offer_line": "\"Isso aqui? Te dou %s e olhe lá.\""},
+    {"id": "regular", "label": "Uma cliente do bairro", "weight": 35, "pay_min": 0.85, "pay_max": 1.15,
+     "likes": {"common": 1, "uncommon": 1, "rare": 1, "epic": 1, "legendary": 1},
+     "offer_line": "\"Faz por %s?\""},
+    {"id": "collector", "label": "A colecionadora apaixonada", "weight": 15, "pay_min": 1.1, "pay_max": 1.6,
+     "likes": {"common": 0.2, "uncommon": 0.5, "rare": 3, "epic": 4, "legendary": 5},
+     "offer_line": "\"Eu procuro isso há anos. Aceita %s?\""},
+    {"id": "tourist", "label": "O turista", "weight": 10, "pay_min": 1.2, "pay_max": 1.8,
+     "likes": {"common": 2, "uncommon": 2, "rare": 1, "epic": 0.3, "legendary": 0.1},
+     "offer_line": "\"Que lembrança bonita! Sai por %s?\""}
+  ]
+}
