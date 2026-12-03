@@ -216,3 +216,33 @@ func test_rival_jumps_never_pass_limit() -> void:
 		for ev in a.history:
 			if ev["type"] == "bid" and limits.has(ev["who"]):
 				check(int(ev["amount"]) <= int(limits[ev["who"]]), "Rival pulou acima do limite na semente %d" % s)
+
+
+func test_quick_bids_raise_price() -> void:
+	# Botões de lance rápido: +10%, +25%, +50% sobre o preço atual, nunca abaixo do mínimo.
+	_setup()
+	var rivals := _make_rivals()
+	for r in rivals:
+		r.max_bid = 0
+	var a = Auction.new(_config, rivals, 21)
+	check(a.quick_bid_amount(0.1) >= a.next_bid(), "Sem lances, o lance rápido parte do preço inicial")
+	a.player_bid(100000, 1000)
+	a.leader = "earl"  # simula um rival na frente com US$ 1.000
+	check_eq(a.quick_bid_amount(0.1), 1100, "+10% de US$ 1.000")
+	check_eq(a.quick_bid_amount(0.25), 1250, "+25% de US$ 1.000")
+	check_eq(a.quick_bid_amount(0.5), 1500, "+50% de US$ 1.000")
+	a.price = 1010
+	check_eq(a.quick_bid_amount(0.1), 1150, "Arredonda para cima no passo do leilão")
+	var last := 0
+	for raise in _config["quick_bid_raises"]:
+		var amount: int = a.quick_bid_amount(float(raise))
+		check(amount > last, "Cada botão deve dar um lance maior que o anterior")
+		check(amount >= a.next_bid(), "Lance rápido nunca abaixo do mínimo")
+		last = amount
+
+
+func test_custom_bid_pause_is_short() -> void:
+	# Digitar um valor pausa o leilão, mas só por alguns segundos.
+	_setup()
+	var seconds := float(_config["custom_bid_seconds"])
+	check(seconds >= 3.0 and seconds <= 10.0, "Pausa para digitar fora da faixa: %.1f" % seconds)

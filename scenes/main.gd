@@ -39,7 +39,13 @@ var _second_button: Button
 var _flash: ColorRect
 var _door: ColorRect
 var _bid_row: HBoxContainer
+var _quick_buttons: Array = []  ## botões +10%, +25%, +50%
+var _custom_button: Button
+var _custom_row: HBoxContainer
 var _bid_box: SpinBox
+var _custom_label: Label
+var _custom_open := false
+var _custom_left := 0.0
 var _bids_label: Label
 var _token_button: Button
 
@@ -136,33 +142,60 @@ func _build_ui() -> void:
 	add_child(_flash)
 
 
-## Linha do leilão: valor do lance (o jogador digita ou usa as setas), lances restantes e ficha extra.
+## Linhas do leilão. Os botões de lance rápido são a forma principal de dar lance (não exigem digitar);
+## "Outro valor" abre um campo e pausa o leilão por alguns segundos para o jogador digitar com calma.
 func _build_bid_row(root: Control) -> void:
 	_bid_row = HBoxContainer.new()
 	_bid_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_bid_row.add_theme_constant_override("separation", 24)
+	_bid_row.add_theme_constant_override("separation", 16)
 	_bid_row.visible = false
 	root.add_child(_bid_row)
+	_bids_label = _label(26, Color("#f3e6c8"))
+	_bids_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_bid_row.add_child(_bids_label)
+	var raises: Array = _session.config.get("quick_bid_raises", [0.1, 0.25, 0.5])
+	for i in raises.size():
+		var b := _small_button(_bid_row, 250)
+		b.pressed.connect(_on_quick_bid.bind(float(raises[i])))
+		_quick_buttons.append(b)
+	_custom_button = _small_button(_bid_row, 230)
+	_custom_button.pressed.connect(_open_custom_bid)
+	_token_button = _small_button(_bid_row, 330)
+	_token_button.pressed.connect(_on_token_pressed)
+
+	_custom_row = HBoxContainer.new()
+	_custom_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_custom_row.add_theme_constant_override("separation", 16)
+	_custom_row.visible = false
+	root.add_child(_custom_row)
 	var label := _label(28, Color("#c9b99a"))
 	label.text = "Seu lance:"
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_bid_row.add_child(label)
+	_custom_row.add_child(label)
 	_bid_box = SpinBox.new()
 	_bid_box.prefix = "US$"
-	_bid_box.custom_minimum_size = Vector2(260, 64)
+	_bid_box.custom_minimum_size = Vector2(260, 60)
 	_bid_box.get_line_edit().add_theme_font_size_override("font_size", 30)
-	_bid_box.value_changed.connect(func(_v: float) -> void: _update_bid_button())
-	_bid_box.get_line_edit().text_submitted.connect(_on_bid_text_submitted)
-	_bid_row.add_child(_bid_box)
-	_bids_label = _label(28, Color("#f3e6c8"))
-	_bids_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_bid_row.add_child(_bids_label)
-	_token_button = Button.new()
-	_token_button.custom_minimum_size = Vector2(380, 64)
-	_token_button.add_theme_font_size_override("font_size", 24)
-	_token_button.focus_mode = Control.FOCUS_NONE
-	_token_button.pressed.connect(_on_token_pressed)
-	_bid_row.add_child(_token_button)
+	_bid_box.get_line_edit().text_submitted.connect(func(_t: String) -> void: _confirm_custom_bid())
+	_custom_row.add_child(_bid_box)
+	var ok := _small_button(_custom_row, 260)
+	ok.text = "Confirmar  [Enter]"
+	ok.pressed.connect(_confirm_custom_bid)
+	var cancel := _small_button(_custom_row, 220)
+	cancel.text = "Cancelar  [Esc]"
+	cancel.pressed.connect(_close_custom_bid)
+	_custom_label = _label(26, Color("#f2b01e"))
+	_custom_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_custom_row.add_child(_custom_label)
+
+
+func _small_button(parent: Control, width: int) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(width, 60)
+	b.add_theme_font_size_override("font_size", 24)
+	b.focus_mode = Control.FOCUS_NONE
+	parent.add_child(b)
+	return b
 
 
 ## Porta de enrolar de metal: faixas horizontais e o número do box.
@@ -237,7 +270,8 @@ func _set_buttons(main_text: String, second_text: String = "") -> void:
 	_main_button.disabled = false
 	_second_button.text = second_text
 	_second_button.visible = second_text != ""
-	_bid_row.visible = _phase == Phase.AUCTION and not _player_out
+	_bid_row.visible = _phase == Phase.AUCTION and not _player_out and not _custom_open
+	_custom_row.visible = _phase == Phase.AUCTION and _custom_open
 
 
 func _update_status() -> void:
@@ -321,42 +355,71 @@ func _refresh_auction() -> void:
 		_main_button.disabled = true
 		return
 	var can_quit: bool = a.leader != Auction.PLAYER
-	_set_buttons("Dar lance  [Espaço]", "Desistir  [Esc]" if can_quit else "")
-	# O campo do lance nunca fica abaixo do mínimo atual; acima dele, vale o que o jogador escolheu.
 	var minimum: int = a.next_bid()
-	_bid_box.step = a.increment_for(minimum)
-	_bid_box.min_value = minimum
-	_bid_box.max_value = maxi(minimum, _session.money)
-	if _bid_box.value < minimum:
-		_bid_box.value = minimum
+	_set_buttons("Lance mínimo: %s  [Espaço]" % _money(minimum), "Desistir  [Esc]" if can_quit else "")
 	var left: int = a.bids_left(Auction.PLAYER)
-	_bids_label.text = "Lances restantes: %d de %d" % [left, a.max_bids() + a.player_extra_bids]
-	_token_button.text = "Usar ficha: +1 lance (%d)" % _session.extra_bid_tokens
-	_token_button.visible = left == 0 and _session.extra_bid_tokens > 0 and a.leader != Auction.PLAYER
-	_update_bid_button()
-
-
-## Atualiza o botão principal do leilão com o valor escolhido no campo.
-func _update_bid_button() -> void:
-	var a = _session.auction
-	if _phase != Phase.AUCTION or a == null or _player_out:
-		return
-	var amount := int(_bid_box.value)
-	_main_button.text = "Dar lance: %s  [Espaço]" % _money(amount)
-	_main_button.disabled = not a.player_can_bid(_session.money, amount)
+	var can_bid: bool = a.player_can_bid(_session.money)
+	_main_button.disabled = not can_bid
 	if a.leader == Auction.PLAYER:
 		_main_button.text = "Você está na frente"
-	elif a.bids_left(Auction.PLAYER) == 0:
+	elif left == 0:
 		_main_button.text = "Seus lances acabaram"
-	elif amount > _session.money:
+	elif minimum > _session.money:
 		_main_button.text = "Dinheiro insuficiente"
+	_bids_label.text = "Lances: %d de %d" % [left, a.max_bids() + a.player_extra_bids]
+	var raises: Array = _session.config.get("quick_bid_raises", [0.1, 0.25, 0.5])
+	for i in _quick_buttons.size():
+		var amount: int = a.quick_bid_amount(float(raises[i]))
+		_quick_buttons[i].text = "+%d%%: %s  [%d]" % [roundi(float(raises[i]) * 100), _money(amount), i + 1]
+		_quick_buttons[i].disabled = not a.player_can_bid(_session.money, amount)
+	_custom_button.text = "Outro valor  [%d]" % (_quick_buttons.size() + 1)
+	_custom_button.disabled = not can_bid
+	_token_button.text = "Usar ficha: +1 lance (%d)" % _session.extra_bid_tokens
+	_token_button.visible = left == 0 and _session.extra_bid_tokens > 0 and a.leader != Auction.PLAYER
+	if _custom_open:  # enquanto digita, só valem Confirmar e Cancelar
+		_main_button.visible = false
+		_second_button.visible = false
 
 
-func _on_bid_text_submitted(_text: String) -> void:
+func _on_quick_bid(raise: float) -> void:
+	if _phase == Phase.AUCTION and not _player_out and not _custom_open:
+		_player_bid(_session.auction.quick_bid_amount(raise))
+
+
+## Abre o campo de valor livre e pausa o leilão (rivais e "dou-lhe uma" esperam).
+func _open_custom_bid() -> void:
+	var a = _session.auction
+	if _phase != Phase.AUCTION or _player_out or _custom_open or not a.player_can_bid(_session.money):
+		return
+	_custom_open = true
+	_custom_left = float(_session.config.get("custom_bid_seconds", 6))
+	var minimum: int = a.next_bid()
+	_bid_box.step = 1
+	_bid_box.min_value = minimum
+	_bid_box.max_value = maxi(minimum, _session.money)
+	_bid_box.value = a.quick_bid_amount(0.1)
+	_refresh_auction()
+	var edit: LineEdit = _bid_box.get_line_edit()
+	edit.grab_focus()
+	edit.select_all()
+
+
+func _confirm_custom_bid() -> void:
+	if not _custom_open:
+		return
 	_bid_box.apply()
-	_bid_box.get_line_edit().release_focus()  # devolve o Espaço para o botão de lance
-	if not _main_button.disabled:
-		_player_bid()
+	var amount := int(_bid_box.value)
+	_close_custom_bid()
+	_player_bid(amount)
+
+
+func _close_custom_bid() -> void:
+	if not _custom_open:
+		return
+	_custom_open = false
+	_bid_box.get_line_edit().release_focus()  # devolve o teclado para os atalhos do leilão
+	_tick_left = maxf(_tick_left, 1.0)  # o leiloeiro respira antes de voltar a contar
+	_refresh_auction()
 
 
 func _on_token_pressed() -> void:
@@ -377,6 +440,12 @@ func _process(delta: float) -> void:
 			if _peek_left <= 0.0:
 				_start_auction()
 		Phase.AUCTION:
+			if _custom_open:
+				_custom_left -= delta
+				_custom_label.text = "Leilão pausado: %d s" % ceili(maxf(_custom_left, 0.0))
+				if _custom_left <= 0.0:
+					_close_custom_bid()
+				return
 			_tick_left -= delta
 			if _tick_left <= 0.0:
 				_auction_tick()
@@ -408,9 +477,10 @@ func _tick_seconds() -> float:
 	return float(cfg["tick_seconds_hot"] if hot else cfg["tick_seconds"])
 
 
-func _player_bid() -> void:
+## amount < 0 = lance mínimo.
+func _player_bid(amount: int = -1) -> void:
 	var a = _session.auction
-	if a.player_bid(_session.money, int(_bid_box.value)):
+	if a.player_bid(_session.money, amount):
 		_info.append_text("\n[color=#f2d16b][b]Você: %s![/b][/color]" % _money(a.price))
 		_tick_left = _tick_seconds()
 		_refresh_auction()
@@ -587,7 +657,26 @@ func _on_second_pressed() -> void:
 		_refresh_auction()
 
 
+## Esc no campo de valor livre cancela (o campo de texto ficaria com a tecla).
+func _input(event: InputEvent) -> void:
+	if _custom_open and event.is_action_pressed("ui_cancel"):
+		_close_custom_bid()
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if _phase == Phase.AUCTION and not _custom_open and event is InputEventKey and event.pressed and not event.echo:
+		var n: int = event.keycode - KEY_1
+		if n >= 0 and n < _quick_buttons.size():
+			if not _quick_buttons[n].disabled:
+				_quick_buttons[n].emit_signal("pressed")
+			return
+		if n == _quick_buttons.size():
+			_open_custom_bid()
+			get_viewport().set_input_as_handled()  # o "4" não vai parar dentro do campo
+			return
+	if _custom_open:
+		return
 	if event.is_action_pressed("ui_accept") and _main_button.visible and not _main_button.disabled:
 		_on_main_pressed()
 	elif event.is_action_pressed("ui_cancel") and _second_button.visible:

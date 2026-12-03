@@ -51,6 +51,16 @@ func bids_left(who: String) -> int:
 	return limit - int(bids_used.get(who, 0))
 
 
+## Lance rápido: sobe o preço atual em `raise` (0.1 = +10%), arredondado para cima no passo do leilão.
+## Nunca fica abaixo do lance mínimo. Sem lances ainda, a base é o preço inicial.
+func quick_bid_amount(raise: float) -> int:
+	var minimum := next_bid()
+	var base: int = price if leader != "" else int(config["start_price"])
+	var step := increment_for(minimum)
+	var target := int(ceil(base * (1.0 + raise) / float(step))) * step
+	return maxi(minimum, target)
+
+
 ## Ficha de lance extra: um lance a mais para o jogador neste lote.
 func add_player_extra_bid() -> void:
 	player_extra_bids += 1

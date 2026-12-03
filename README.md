@@ -15,7 +15,7 @@ Simulador de leilão de depósitos em primeira pessoa, com mistério e terror le
 Visual provisório, com caixas coloridas no lugar da arte. Cada dia tem 4 depósitos:
 
 1. **Espiar:** a porta sobe e você tem 60 segundos para olhar de fora. Veja as pistas do dono, os 2 itens que a lanterna mostra, quantos volumes há e como cada rival reage.
-2. **Leilão:** cada um (você e os rivais) tem **7 lances por lote**, então escolha bem o valor: digite no campo "Seu lance" (ou use as setas) e aperte **Espaço** ou **Enter**. **Esc** desiste. Depois de "dou-lhe uma, duas, três" sem lance, o lote é vendido. Às vezes você acha uma rara **ficha de lance extra** ao abrir um depósito: ela vale um lance a mais quando os seus acabarem.
+2. **Leilão:** cada um (você e os rivais) tem **7 lances por lote**. Dê lance sem digitar: **Espaço** dá o lance mínimo e as teclas **1**, **2** e **3** sobem +10%, +25% e +50%. Para um valor exato, aperte **4** (ou "Outro valor"): o leilão pausa por 6 segundos enquanto você digita, e **Enter** confirma. **Esc** desiste. Às vezes você acha uma rara **ficha de lance extra** ao abrir um depósito: ela vale um lance a mais quando os seus acabarem.
 3. **Abertura:** se ganhou, **Espaço** abre cada caixa. Quanto mais raro o item, mais longo o suspense e mais forte o brilho. Se um rival levou, você vê o que tinha dentro.
 4. **Fim do dia:** resumo de quem comprou o quê, por quanto, e quanto valia.
 

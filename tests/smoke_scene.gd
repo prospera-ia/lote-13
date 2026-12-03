@@ -26,8 +26,12 @@ func _process(_delta: float) -> bool:
 	# pares (sempre ganha e abre) e deixa os ímpares para os rivais (cobre o caminho "rival levou").
 	if _frames % 10 == 0 and _main._main_button.visible and not _main._main_button.disabled:
 		var in_auction: bool = _main._phase == _main.Phase.AUCTION
-		if not in_auction or _main._session.lot_index % 2 == 0:
+		if not in_auction:
 			_main._on_main_pressed()
+			_presses += 1
+		elif _main._session.lot_index % 2 == 0:
+			# Com 7 lances por lote, o lance mínimo não garante vitória: um lance acima do orçamento de qualquer rival garante.
+			_main._player_bid(900000)
 			_presses += 1
 	if _frames > 20000 or _main._session.day >= 3:
 		print("Quadros: %d | botões apertados: %d | dia: %d | dinheiro: %d | fases vistas: %s" % [
