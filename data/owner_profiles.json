@@ -1,8 +1,12 @@
 {
-  "_comment": "Perfis de dono. theme_share = fração dos itens que vem das tags do perfil; o resto vem de 'generic'. min_items/max_items = quantidade de itens no lote. hints = pistas visíveis pela porta.",
+  "_comment": "Perfis de dono. theme_share = fração dos itens que vem das tags do perfil; o resto vem de 'generic'. min_items/max_items = quantidade de itens no lote. hints = pistas visíveis pela porta. city = cidade onde o perfil aparece (sem o campo = cidade inicial). generic_tag = de onde vêm os itens que não são do tema (padrão 'generic').",
   "profiles": [
     {"id": "musician", "name": "O músico", "tags": ["musician"], "theme_share": 0.6, "min_items": 6, "max_items": 12, "hints": ["estojo de guitarra", "pilha de discos", "cartaz rasgado"]},
     {"id": "mechanic", "name": "O mecânico", "tags": ["mechanic"], "theme_share": 0.6, "min_items": 6, "max_items": 12, "hints": ["mancha de óleo no chão", "pneu encostado", "macacão pendurado"]},
-    {"id": "toy_collector", "name": "A colecionadora de brinquedos", "tags": ["toy_collector"], "theme_share": 0.55, "min_items": 6, "max_items": 14, "hints": ["caixas com logotipo de fábrica de brinquedos", "prateleira de vitrine", "bonecos na janela"]}
+    {"id": "toy_collector", "name": "A colecionadora de brinquedos", "tags": ["toy_collector"], "theme_share": 0.55, "min_items": 6, "max_items": 14, "hints": ["caixas com logotipo de fábrica de brinquedos", "prateleira de vitrine", "bonecos na janela"]},
+    {"id": "rio_fan", "name": "O torcedor", "city": "rio", "tags": ["rio_fan"], "generic_tag": "rio_generic", "theme_share": 0.6, "min_items": 6, "max_items": 12, "hints": ["bandeira enrolada num cabo de vassoura", "pilha de jornais esportivos", "radinho de pilha na prateleira"]},
+    {"id": "rio_samba", "name": "A sambista", "city": "rio", "tags": ["rio_samba"], "generic_tag": "rio_generic", "theme_share": 0.6, "min_items": 6, "max_items": 12, "hints": ["surdo encostado na parede", "fantasia com lantejoulas num cabide", "caixas de discos"]},
+    {"id": "bkk_photo", "name": "O fotógrafo de estúdio", "city": "bangkok", "tags": ["bkk_photo"], "generic_tag": "bkk_generic", "theme_share": 0.6, "min_items": 6, "max_items": 12, "hints": ["maleta de alumínio", "tripé encostado", "fundo de estúdio enrolado"]},
+    {"id": "bkk_silk", "name": "A casa de seda e cerâmica", "city": "bangkok", "tags": ["bkk_silk"], "generic_tag": "bkk_generic", "theme_share": 0.6, "min_items": 6, "max_items": 12, "hints": ["rolos de tecido embrulhados em plástico", "caixotes com palha", "máquina de costura de pedal"]}
   ]
 }

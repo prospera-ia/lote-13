@@ -89,6 +89,16 @@ func test_pity_increases_rare_rate() -> void:
 	check(rare_with > rare_without, "Com proteção máxima deve sair mais raro (%d vs %d)" % [rare_with, rare_without])
 
 
+func test_item_ids_are_unique() -> void:
+	# O id vira o nome do arquivo da imagem: dois itens com o mesmo id dividiriam a mesma imagem.
+	var db = ItemDB.new()
+	db.load_from()
+	var seen := {}
+	for item in db.items:
+		check(not seen.has(item["id"]), "Id de item repetido: %s" % item["id"])
+		seen[item["id"]] = true
+
+
 func test_every_profile_has_variety() -> void:
 	# Cada perfil precisa de itens próprios suficientes para os lotes não repetirem tudo,
 	# e de pelo menos um épico, para a raridade alta ter cara de dono.

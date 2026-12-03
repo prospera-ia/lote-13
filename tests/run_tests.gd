@@ -9,6 +9,11 @@ const TEST_FILES := [
 	"res://tests/test_auction.gd",
 	"res://tests/test_reveal.gd",
 	"res://tests/test_session.gd",
+	"res://tests/test_workshop.gd",
+	"res://tests/test_shop.gd",
+	"res://tests/test_debt.gd",
+	"res://tests/test_travel.gd",
+	"res://tests/test_back_room.gd",
 	"res://tests/test_economy.gd",
 ]
 
@@ -18,7 +23,8 @@ func _initialize() -> void:
 	var failed := 0
 	for path in TEST_FILES:
 		var script = load(path)
-		if script == null:
+		# Erro de sintaxe num arquivo de teste: conta como falha e segue (senão o executor trava sem sair).
+		if script == null or not script.can_instantiate():
 			printerr("[ERRO] Não foi possível carregar %s" % path)
 			failed += 1
 			continue

@@ -1,7 +1,8 @@
 extends RefCounted
 ## Gera o conteúdo de um depósito a partir do perfil do dono ("sorte com lógica").
 ## Regras (ver docs/design.md, seção "Sorte com lógica"):
-## - Parte dos itens vem das tags do perfil; o resto vem de itens genéricos.
+## - Parte dos itens vem das tags do perfil; o resto vem de itens genéricos
+##   (os da cidade do perfil, em generic_tag; na cidade inicial, "generic").
 ## - A raridade é sorteada com pesos; a proteção contra azar aumenta raro+.
 ## - Todo lote tem pelo menos um item de valor >= value_floor (nunca vem vazio).
 ## - Mesma semente => mesmo lote (necessário para o "Lote do dia" e para testes).
@@ -32,13 +33,14 @@ func generate(profile_id: String, seed_value: int, luck = null, value_floor: int
 	rng.seed = seed_value
 
 	var pity: float = luck.pity_bonus if luck != null else 0.0
+	var generic_tag: String = profile.get("generic_tag", "generic")
 	var count := rng.randi_range(int(profile["min_items"]), int(profile["max_items"]))
 	var lot_items: Array = []
 	for i in count:
 		var themed := rng.randf() < float(profile["theme_share"])
-		var tag: String = profile["tags"][rng.randi() % profile["tags"].size()] if themed else "generic"
+		var tag: String = profile["tags"][rng.randi() % profile["tags"].size()] if themed else generic_tag
 		var rarity := _roll_rarity(rng, pity)
-		var item = _pick_item(rng, tag, rarity)
+		var item = _pick_item(rng, tag, rarity, generic_tag)
 		if item != null:
 			lot_items.append(item)
 
@@ -88,7 +90,7 @@ func _roll_rarity(rng: RandomNumberGenerator, pity: float) -> String:
 
 
 ## Procura um item da tag com a raridade sorteada; se não houver, desce de raridade.
-func _pick_item(rng: RandomNumberGenerator, tag: String, rarity: String):
+func _pick_item(rng: RandomNumberGenerator, tag: String, rarity: String, generic_tag: String = "generic"):
 	var start := RARITIES.find(rarity)
 	for idx in range(start, -1, -1):
 		var candidates := []
@@ -98,8 +100,8 @@ func _pick_item(rng: RandomNumberGenerator, tag: String, rarity: String):
 		if not candidates.is_empty():
 			return candidates[rng.randi() % candidates.size()]
 	# Nenhum item da tag em raridade igual ou menor: tenta genéricos.
-	if tag != "generic":
-		return _pick_item(rng, "generic", rarity)
+	if tag != generic_tag:
+		return _pick_item(rng, generic_tag, rarity, generic_tag)
 	return null
 
 
@@ -109,7 +111,7 @@ func _apply_value_floor(rng: RandomNumberGenerator, profile: Dictionary, lot_ite
 		if int(item["base_value"]) >= value_floor:
 			return
 	var options := []
-	for tag in profile["tags"] + ["generic"]:
+	for tag in profile["tags"] + [profile.get("generic_tag", "generic")]:
 		for item in db.items_with_tag(tag):
 			if int(item["base_value"]) >= value_floor and item["rarity"] in ["uncommon", "rare"]:
 				options.append(item)

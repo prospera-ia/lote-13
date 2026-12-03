@@ -1,0 +1,13 @@
+{
+  "_comment": "Cidades e viagens. O jogador vê todas no mapa desde o primeiro dia, com o preço, e viaja quando juntar o dinheiro. ticket = passagem de ida e volta, paga ao sair da cidade inicial (voltar não custa mais nada). lodging_per_day = hospedagem cobrada no fechamento de cada dia fora de casa. foreign_bonus = quanto um item vale a mais fora da cidade de origem (itens de lá valem mais em casa e os de casa valem mais lá). auction_format: open = leilão falado, sealed = lance único em envelope. auction_overrides = números de data/auction.json que mudam na cidade. sealed_shade = no envelope, cada rival escreve entre essas frações do seu limite (o rival pode ter o próprio). Lugares reais, negócios e pessoas fictícios, sem caricatura (ver docs/design.md).",
+  "start_city": "home",
+  "foreign_bonus": 1.3,
+  "cities": [
+    {"id": "home", "name": "Dry Hollow", "country": "Estados Unidos", "ticket": 0, "lodging_per_day": 0, "auction_format": "open", "auction_overrides": {}, "color": "#6b5a45",
+     "blurb": "A cidade do tio Ray. Leilão falado, rivais que você já conhece."},
+    {"id": "rio", "name": "Rio de Janeiro", "country": "Brasil", "ticket": 15000, "lodging_per_day": 250, "auction_format": "open", "auction_overrides": {"tick_seconds": 1.5, "tick_seconds_hot": 1.0}, "color": "#2e7d5b",
+     "blurb": "Leilão rápido e barulhento. Camisas de futebol, discos e instrumentos de samba, azulejos."},
+    {"id": "bangkok", "name": "Bangkok", "country": "Tailândia", "ticket": 20000, "lodging_per_day": 200, "auction_format": "sealed", "auction_overrides": {"sealed_shade": [0.65, 0.9]}, "color": "#8a6d1f",
+     "blurb": "Leilão silencioso: cada um escreve um único lance num envelope. Câmeras antigas, seda, cerâmica Benjarong, cartazes de cinema."}
+  ]
+}
