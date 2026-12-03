@@ -91,7 +91,8 @@ func prepare_lot() -> Dictionary:
 	if private:
 		luck_copy.pity_bonus += float(back_room.config["private_pity"])
 		for r in rivals:
-			r.budget_left = int(r.data["budget"])  # no leilão privado os rivais vêm com todo o dinheiro
+			# no leilão privado os rivais vêm com todo o caixa, sem o teto do dia
+			r.budget_left = mini(r.wallet, int(r.data["budget"]))
 	lot = generator.generate(profile_id, lot_seed, luck_copy)
 	var profile: Dictionary = db.get_profile(profile_id)
 	lot["profile_name"] = profile["name"]
@@ -169,6 +170,10 @@ func settle_auction() -> void:
 	if player_won():
 		money -= auction.price
 		day_stats["spent_auctions"] += auction.price
+	elif auction.leader != "":
+		for r in rivals:
+			if r.id() == auction.leader:
+				r.resell_later(int(lot["total_value"]), float(config.get("rival_resale_rate", 0.7)))
 	day_log.append(entry)
 
 
@@ -238,8 +243,10 @@ func rival_budget_cap() -> int:
 
 func _reset_rivals() -> void:
 	var cap := rival_budget_cap()
+	var share := float(config.get("rival_sell_share_per_day", 1.0))
+	var floor_share := float(config.get("rival_min_cash_share", 0.0))
 	for r in rivals:
-		r.reset_day(cap)
+		r.reset_day(cap, share, floor_share)
 
 
 func _start_day_state() -> void:
@@ -489,7 +496,8 @@ func tomorrow_profiles() -> Array:
 	return names
 
 
-## Ficha do rival: dinheiro de hoje e do que ele entende. Só com a ficha comprada ontem.
+## Ficha do rival: do que ele entende e até quanto paga no lote atual (o caixa já aparece na tela).
+## Só com a ficha comprada ontem. "ceiling" só vale depois de prepare_lot().
 func rival_file(rival_id: String) -> Dictionary:
 	if not rival_id in perks["rival_files"]:
 		return {}
@@ -499,5 +507,5 @@ func rival_file(rival_id: String) -> Dictionary:
 			for id in db.profiles:
 				if r.knows_profile(db.profiles[id]):
 					names.append(db.profiles[id]["name"])
-			return {"name": r.display_name(), "budget": r.budget_left, "specialties": names}
+			return {"name": r.display_name(), "ceiling": r.max_bid, "specialties": names}
 	return {}

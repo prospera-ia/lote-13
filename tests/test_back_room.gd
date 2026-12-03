@@ -80,7 +80,7 @@ func test_private_invite_adds_rare_heavy_lot() -> void:
 	var lot: Dictionary = s.prepare_lot()
 	check(lot["private"], "O último lote é o privado")
 	for r in s.rivals:
-		check_eq(r.budget_left, int(r.data["budget"]), "No privado os rivais vêm com todo o dinheiro")
+		check_eq(r.budget_left, mini(r.wallet, int(r.data["budget"])), "No privado os rivais vêm com todo o caixa, sem o teto do dia")
 
 
 func test_rival_file_and_catalog() -> void:
@@ -93,7 +93,14 @@ func test_rival_file_and_catalog() -> void:
 	check_eq(catalog["catalog"].size(), int(s.config["lots_per_day"]), "O catálogo lista os donos de amanhã")
 	s.start_next_day()
 	var info: Dictionary = s.rival_file("earl")
-	check(info.has("budget") and info["specialties"].size() > 0, "Ficha mostra orçamento e especialidade")
+	check(info.has("ceiling") and info["specialties"].size() > 0, "Ficha mostra teto e especialidade")
+	s.lot_index = 0
+	s.prepare_lot()
+	var earl = null
+	for r in s.rivals:
+		if r.id() == "earl":
+			earl = r
+	check_eq(int(s.rival_file("earl")["ceiling"]), earl.max_bid, "O teto da ficha é o lance máximo do rival no lote")
 	for i in int(s.config["lots_per_day"]):
 		s.lot_index = i
 		check_eq(s.prepare_lot()["profile_name"], catalog["catalog"][i], "O catálogo acerta o dono do lote %d" % (i + 1))

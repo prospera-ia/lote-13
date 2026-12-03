@@ -82,8 +82,11 @@ func test_day_ends_and_rivals_recover_budget() -> void:
 	check(s.is_day_over(), "O dia deve acabar depois de %d lotes" % per_day)
 	s.start_next_day()
 	check_eq(s.day, 2, "Deve começar o dia 2")
+	var share := float(s.config["rival_min_cash_share"])
 	for r in s.rivals:
-		check_eq(r.budget_left, mini(int(r.data["budget"]), s.rival_budget_cap()), "Orçamento de %s deve voltar no dia seguinte" % r.id())
+		var daily := mini(int(r.data["budget"]), s.rival_budget_cap())
+		check(r.budget_left <= daily, "%s não pode gastar acima do teto do dia" % r.id())
+		check(r.budget_left >= roundi(daily * share), "%s precisa começar o dia com o caixa mínimo" % r.id())
 
 
 func test_rivals_start_with_player_money() -> void:
@@ -113,7 +116,29 @@ func test_rivals_start_with_player_money() -> void:
 	s._reset_rivals()
 	check_eq(s.rival_budget_cap(), -1, "Depois das semanas da lista não há mais teto")
 	for r in s.rivals:
-		check_eq(r.budget_left, int(r.data["budget"]), "%s deve usar o próprio orçamento mais tarde" % r.id())
+		check(r.budget_left >= roundi(int(r.data["budget"]) * float(s.config["rival_min_cash_share"])),
+			"%s deve ficar mais rico mais tarde (caixa mínimo sobe com o orçamento dele)" % r.id())
+
+
+## Rival tem caixa de verdade: o que gasta num lote só volta aos poucos, quando ele revende.
+func test_rival_cash_drains_and_comes_back_slowly() -> void:
+	var s = _make_session(12)
+	var start := int(s.config["start_money"])
+	var r = s.rivals[0]
+	check_eq(r.wallet, start, "O caixa do rival começa igual ao do jogador")
+	r.pay(1500)
+	r.resell_later(3000, float(s.config["rival_resale_rate"]))
+	s.start_next_day()
+	var floor_cash := roundi(start * float(s.config["rival_min_cash_share"]))
+	check(r.budget_left < start, "Quem gastou ontem não volta com o caixa cheio: %d" % r.budget_left)
+	check(r.budget_left >= floor_cash, "O caixa nunca começa o dia abaixo do mínimo")
+	var expected_resale := roundi(3000 * float(s.config["rival_resale_rate"]))
+	check(r.pending > 0 and r.pending < expected_resale, "A revenda entra aos poucos, não toda de uma vez")
+	for i in 20:
+		s.day = 1  # fica na semana 1, para o caixa mínimo não subir no meio do teste
+		s.start_next_day()
+	check_eq(r.pending, 0, "Depois de alguns dias a revenda inteira já entrou no caixa")
+	check(r.wallet >= start - 1500 + expected_resale, "O caixa recebe toda a revenda (e o mínimo do dia pode completar): %d" % r.wallet)
 
 
 func test_extra_bid_token_is_rare_and_capped() -> void:
