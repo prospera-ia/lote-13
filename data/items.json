@@ -83,7 +83,7 @@
     {"id": "choro_manuscript", "name": "Partitura manuscrita de um choro inédito", "rarity": "legendary", "base_value": 9500, "tags": ["rio_samba"], "city": "rio"},
     {"id": "clay_filter", "name": "Filtro de barro", "rarity": "common", "base_value": 30, "tags": ["rio_generic"], "city": "rio"},
     {"id": "glass_soda_bottles", "name": "Engradado de garrafas de refrigerante de vidro", "rarity": "common", "base_value": 35, "tags": ["rio_generic"], "city": "rio"},
-    {"id": "desk_fan", "name": "Ventilador de mesa antigo", "rarity": "common", "base_value": 40, "tags": ["rio_generic"], "city": "rio"},
+    {"id": "desk_fan_rio", "name": "Ventilador de mesa antigo", "rarity": "common", "base_value": 40, "tags": ["rio_generic"], "city": "rio"},
     {"id": "comic_books", "name": "Pilha de gibis brasileiros", "rarity": "common", "base_value": 25, "tags": ["rio_generic"], "city": "rio"},
     {"id": "button_football", "name": "Jogo de futebol de botão", "rarity": "common", "base_value": 30, "tags": ["rio_generic"], "city": "rio"},
     {"id": "biscuit_tin", "name": "Lata de biscoito antiga", "rarity": "common", "base_value": 15, "tags": ["rio_generic"], "city": "rio"},
