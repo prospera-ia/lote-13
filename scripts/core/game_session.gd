@@ -38,6 +38,7 @@ func _init(item_db, auction_config: Dictionary, rivals_data: Dictionary, raritie
 	money = int(config["start_money"])
 	for r in rivals_data.get("rivals", []):
 		rivals.append(Rival.new(r))
+	_reset_rivals()
 
 
 ## Gera o próximo depósito e o que dá para ver da porta. Os rivais já formam a opinião deles.
@@ -106,8 +107,27 @@ func start_next_day() -> void:
 	day += 1
 	lot_index = 0
 	day_log.clear()
+	_reset_rivals()
+
+
+## Semana atual do jogo (1 = dias 1 a 7).
+func week() -> int:
+	return (day - 1) / 7 + 1
+
+
+## Teto do dinheiro diário de cada rival nesta semana, ou -1 se não houver teto.
+## Os rivais começam com o mesmo dinheiro do jogador e ficam mais ricos semana a semana.
+func rival_budget_cap() -> int:
+	var caps: Array = config.get("rival_budget_cap_by_week", [])
+	if week() <= caps.size():
+		return int(caps[week() - 1])
+	return -1
+
+
+func _reset_rivals() -> void:
+	var cap := rival_budget_cap()
 	for r in rivals:
-		r.reset_day()
+		r.reset_day(cap)
 
 
 func rival_name(rival_id: String) -> String:

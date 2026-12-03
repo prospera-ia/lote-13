@@ -1,5 +1,5 @@
 {
-  "_comment": "Regras do leilão e do dia (protótipo). Valores em dólares. increments: o lance mínimo sobe conforme o preço (até 'below', o passo é 'step'). quiet_ticks_to_sell = quantas batidas sem lance até o 'vendido' (dou-lhe uma, duas, três). tick_seconds = segundos entre batidas; tick_seconds_hot = ritmo acima de hot_price. max_bids_per_lot = lances de cada participante por lote (0 = sem limite). quick_bid_raises = botões de lance rápido (0.1 = +10% sobre o preço atual). custom_bid_seconds = quanto tempo o leilão fica pausado enquanto o jogador digita um valor. extra_bid_token_chance = chance de achar uma ficha de lance extra ao abrir um lote; extra_bid_token_max = quantas fichas o jogador pode guardar. tell_high_bid = acima deste lance máximo o rival mostra o sinal de interesse.",
+  "_comment": "Regras do leilão e do dia (protótipo). Valores em dólares. increments: o lance mínimo sobe conforme o preço (até 'below', o passo é 'step'). quiet_ticks_to_sell = quantas batidas sem lance até o 'vendido' (dou-lhe uma, duas, três). tick_seconds = segundos entre batidas; tick_seconds_hot = ritmo acima de hot_price. max_bids_per_lot = lances de cada participante por lote (0 = sem limite). quick_bid_raises = botões de lance rápido (0.1 = +10% sobre o preço atual). custom_bid_seconds = quanto tempo o leilão fica pausado enquanto o jogador digita um valor. extra_bid_token_chance = chance de achar uma ficha de lance extra ao abrir um lote; extra_bid_token_max = quantas fichas o jogador pode guardar. tell_high_bid = acima deste lance máximo o rival mostra o sinal de interesse. rival_budget_cap_by_week = teto do dinheiro por dia de cada rival na semana 1, 2, 3... (depois da lista, cada rival usa o próprio budget); começa igual ao dinheiro inicial do jogador, para todos disputarem em pé de igualdade.",
   "start_money": 2000,
   "lots_per_day": 4,
   "start_price": 100,
@@ -15,6 +15,7 @@
   "tick_seconds_hot": 1.4,
   "hot_price": 1000,
   "tell_high_bid": 800,
+  "rival_budget_cap_by_week": [2000, 3000, 4000],
   "increments": [
     {"below": 500, "step": 25},
     {"below": 2000, "step": 50},

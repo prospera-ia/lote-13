@@ -22,8 +22,11 @@ func display_name() -> String:
 	return data["name"]
 
 
-func reset_day() -> void:
+## cap < 0 = sem teto. No começo do jogo o teto deixa o rival com o mesmo dinheiro do jogador.
+func reset_day(cap: int = -1) -> void:
 	budget_left = int(data["budget"])
+	if cap >= 0:
+		budget_left = mini(budget_left, cap)
 
 
 func knows_profile(profile: Dictionary) -> bool:

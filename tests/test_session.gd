@@ -80,7 +80,37 @@ func test_day_ends_and_rivals_recover_budget() -> void:
 	s.start_next_day()
 	check_eq(s.day, 2, "Deve começar o dia 2")
 	for r in s.rivals:
-		check_eq(r.budget_left, int(r.data["budget"]), "Orçamento de %s deve voltar no dia seguinte" % r.id())
+		check_eq(r.budget_left, mini(int(r.data["budget"]), s.rival_budget_cap()), "Orçamento de %s deve voltar no dia seguinte" % r.id())
+
+
+func test_rivals_start_with_player_money() -> void:
+	var s = _make_session(11)
+	var start := int(s.config["start_money"])
+	# Semana 1: nenhum rival tem mais dinheiro que o jogador, e nenhum lote sai mais caro que isso.
+	for i in 40:
+		s.lot_index = 0
+		s.prepare_lot()
+		var a = s.start_auction()
+		a.run_to_end()
+		check(a.price <= start, "Na semana 1 um rival pagou US$ %d, acima dos US$ %d do jogador" % [a.price, start])
+		s.settle_auction()
+		s.start_next_day()
+		s.day = 1  # fica na semana 1 para testar vários lotes
+		s._reset_rivals()
+	for r in s.rivals:
+		check(r.budget_left <= start, "%s começa com mais dinheiro que o jogador" % r.id())
+	# Os rivais ficam mais ricos com as semanas e, depois da lista de tetos, usam o próprio orçamento.
+	var caps: Array = s.config["rival_budget_cap_by_week"]
+	var last_cap := 0
+	for w in caps.size():
+		s.day = w * 7 + 1
+		check(s.rival_budget_cap() > last_cap, "O teto dos rivais deve subir na semana %d" % (w + 1))
+		last_cap = s.rival_budget_cap()
+	s.day = caps.size() * 7 + 1
+	s._reset_rivals()
+	check_eq(s.rival_budget_cap(), -1, "Depois das semanas da lista não há mais teto")
+	for r in s.rivals:
+		check_eq(r.budget_left, int(r.data["budget"]), "%s deve usar o próprio orçamento mais tarde" % r.id())
 
 
 func test_extra_bid_token_is_rare_and_capped() -> void:
