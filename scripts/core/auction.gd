@@ -39,6 +39,10 @@ func next_bid() -> int:
 	return price + increment_for(price)
 
 
+func is_sealed() -> bool:
+	return false
+
+
 ## Limite de lances por lote (0 = sem limite).
 func max_bids() -> int:
 	return int(config.get("max_bids_per_lot", 0))

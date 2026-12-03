@@ -123,7 +123,8 @@ func test_auction_economy() -> void:
 ## Joga uma campanha de WEEKS semanas com o ciclo completo (leilão, oficina, loja, dívida), com dinheiro real.
 ## bid_factor: até quanto do valor real do lote o robô paga. use_workshop: se ele restaura itens.
 ## Retorna {weeks_paid, weeks, final_money, stock_value, sales_per_day, workshop_gain_per_day, profit_per_week}.
-func _simulate_campaign(bid_factor: float, use_workshop: bool, seed_value: int) -> Dictionary:
+## trip = cidade para onde o robô viaja assim que a passagem couber (fica trip_days dias e volta).
+func _simulate_campaign(bid_factor: float, use_workshop: bool, seed_value: int, trip: String = "", trip_days: int = 7) -> Dictionary:
 	const WEEKS := 10
 	var db = ItemDB.new()
 	db.load_from()
@@ -135,6 +136,8 @@ func _simulate_campaign(bid_factor: float, use_workshop: bool, seed_value: int) 
 	var debt_paid := 0
 	var first_week_paid := false
 	var weekly: Array = []  ## dinheiro + estoque no fim de cada domingo
+	var trip_day := -1  ## dia em que o robô viajou
+	var travel_spent := 0
 	var days: int = WEEKS * s.debt.days_per_week()
 	for d in days:
 		# Manhã: leilões
@@ -145,6 +148,10 @@ func _simulate_campaign(bid_factor: float, use_workshop: bool, seed_value: int) 
 			var lot: Dictionary = s.prepare_lot()
 			var limit := int(lot["total_value"] * bid_factor)
 			var a = s.start_auction()
+			if a.is_sealed():
+				# Envelope: escreve um pouco abaixo do limite (paga o que escreveu, então não vai até o fim).
+				var envelope := mini(int(limit * 0.8 / 10) * 10, s.money)
+				a.player_submit(s.money, envelope if envelope >= a.min_bid() else 0)
 			while not a.finished:
 				if a.leader != Auction.PLAYER and a.next_bid() <= limit:
 					a.player_bid(s.money, _player_amount(a, limit))
@@ -173,6 +180,7 @@ func _simulate_campaign(bid_factor: float, use_workshop: bool, seed_value: int) 
 					break
 				s.pawn(e)
 		var summary: Dictionary = s.close_day()
+		travel_spent += int(summary["lodging"])
 		total_sales += int(summary["sales"])
 		if not summary["debt"].is_empty():
 			debt_paid += int(summary["debt"]["paid"])
@@ -185,6 +193,14 @@ func _simulate_campaign(bid_factor: float, use_workshop: bool, seed_value: int) 
 			for e in s.inventory:
 				worth += s.value_of(e)
 			weekly.append(worth)
+		# Noite: viagem. Só vai com folga para a próxima parcela; volta depois de trip_days.
+		if trip != "":
+			if trip_day < 0 and s.travel.is_home() and s.money >= s.ticket_price(trip) + s.debt.amount_due() + 2000:
+				travel_spent += s.ticket_price(trip)
+				s.travel_to(trip)
+				trip_day = s.day
+			elif not s.travel.is_home() and s.day - trip_day >= trip_days:
+				s.travel_to(s.travel.home_id())
 		s.start_next_day()
 	var stock := 0
 	for e in s.inventory:
@@ -194,6 +210,7 @@ func _simulate_campaign(bid_factor: float, use_workshop: bool, seed_value: int) 
 		"weeks_paid": weeks_paid, "weeks": WEEKS, "first_week_paid": first_week_paid, "debt_left": s.debt.remaining, "weekly": weekly, "final_money": s.money, "stock_value": stock,
 		"sales_per_day": float(total_sales) / days, "workshop_gain_per_day": float(workshop_gain) / days,
 		"profit_per_week": float(s.money + stock + debt_paid - start) / WEEKS,
+		"trip_day": trip_day, "travel_spent": travel_spent,
 	}
 
 
@@ -240,3 +257,23 @@ func test_campaign_economy() -> void:
 	check(with_shop["weekly"][-1] > lazy["weekly"][-1], "Usar a oficina precisa render mais do que ignorá-la")
 	check(idle["weeks_paid"] <= 2, "Sem comprar nada, a dívida precisa apertar: pagou %d" % idle["weeks_paid"])
 	check(idle["debt_left"] > 0, "Sem comprar nada, não dá para quitar a dívida")
+
+
+## Viagens: a primeira passagem precisa de umas 2 semanas de jogo, e viajar não pode ser
+## nem obrigatório nem um atalho (rende parecido com ficar em casa, por caminhos diferentes).
+func test_travel_economy() -> void:
+	var home: Dictionary = _simulate_campaign(0.8, true, 21)
+	for city in ["rio", "bangkok"]:
+		var trip: Dictionary = _simulate_campaign(0.8, true, 21, city)
+		print("  Viagem (%s): o atento viajou no dia %d | gastou US$ %d com passagem e hotel | pagou %d/%d parcelas | fim: US$ %d (em casa: US$ %d)" % [
+			city, trip["trip_day"], trip["travel_spent"], trip["weeks_paid"], trip["weeks"],
+			trip["weekly"][-1], home["weekly"][-1]])
+		# O robô atento sabe o valor real dos lotes (é o teto do que um jogador consegue):
+		# nem ele pode viajar na primeira semana; um jogador comum leva umas 2 semanas.
+		check(trip["trip_day"] > 7, "A passagem para %s cabe já na primeira semana (dia %d)" % [city, trip["trip_day"]])
+		var casual: Dictionary = _simulate_campaign(0.6, false, 21, city)
+		check(casual["trip_day"] < 0 or casual["trip_day"] >= 12, "Jogador comum viaja para %s cedo demais (dia %d)" % [city, casual["trip_day"]])
+		check(trip["trip_day"] > 0 and trip["trip_day"] <= 28, "A viagem para %s precisa caber até a semana 4 (dia %d)" % [city, trip["trip_day"]])
+		check(trip["weeks_paid"] >= home["weeks_paid"] - 1, "Viajar não pode quebrar o jogador em %s" % city)
+		var ratio := float(trip["weekly"][-1]) / float(home["weekly"][-1])
+		check(ratio > 0.6 and ratio < 1.6, "Viajar para %s rende fora da faixa: %.2f do que ficar em casa" % [city, ratio])

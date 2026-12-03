@@ -1,41 +1,13 @@
 {
-  "_comment": "Rivais do leilão (protótipo). budget = dinheiro por dia. specialty_tags = perfis de dono que o rival conhece bem. accuracy = erro máximo da estimativa (0.2 = até 20% para mais ou para menos). max_share = fração da estimativa que o rival aceita pagar. min_estimate = só entra se achar que o lote vale pelo menos isso. eagerness = chance de dar lance a cada momento do leilão. jump_factor = quanto o rival pula de valor em cada lance (maior = lances mais altos). tell_high/tell_low = sinais que o jogador vê ao espiar.",
+  "_comment": "Rivais do leilão (protótipo). budget = dinheiro por dia. specialty_tags = perfis de dono que o rival conhece bem. accuracy = erro máximo da estimativa (0.2 = até 20% para mais ou para menos). max_share = fração da estimativa que o rival aceita pagar. min_estimate = só entra se achar que o lote vale pelo menos isso. eagerness = chance de dar lance a cada momento do leilão. jump_factor = quanto o rival pula de valor em cada lance (maior = lances mais altos). tell_high/tell_low = sinais que o jogador vê ao espiar. city = cidade onde o rival aparece (sem o campo = cidade inicial). sealed_shade = no leilão de envelope, o rival escreve um valor entre essas frações do seu limite.",
   "rivals": [
-    {
-      "id": "earl", "name": "Earl, o colecionador rico", "style": "collector",
-      "budget": 5000, "specialty_tags": ["musician"],
-      "accuracy_specialty": 0.1, "accuracy_other": 0.6,
-      "max_share_specialty": 0.95, "max_share_other": 0.3,
-      "min_estimate": 0, "eagerness": 0.5, "jump_factor": 1.0,
-      "tell_high": "Earl fica um bom tempo olhando e ajeita o chapéu.",
-      "tell_low": "Earl boceja e olha o relógio."
-    },
-    {
-      "id": "vic", "name": "Vic, o blefador", "style": "bluffer",
-      "budget": 2000, "specialty_tags": [],
-      "accuracy_specialty": 0.5, "accuracy_other": 0.5,
-      "max_share_specialty": 0.55, "max_share_other": 0.55,
-      "min_estimate": 0, "eagerness": 0.9, "jump_factor": 1.6,
-      "tell_high": "Vic esfrega as mãos e fala alto: \"Esse é meu!\"",
-      "tell_low": "Vic esfrega as mãos e fala alto: \"Esse é meu!\""
-    },
-    {
-      "id": "rosa", "name": "Rosa, a revendedora esperta", "style": "smart",
-      "budget": 4000, "specialty_tags": ["toy_collector", "musician", "mechanic"],
-      "accuracy_specialty": 0.25, "accuracy_other": 0.25,
-      "max_share_specialty": 0.75, "max_share_other": 0.75,
-      "min_estimate": 1200, "eagerness": 0.6, "jump_factor": 0.8,
-      "tell_high": "Rosa anota alguma coisa no caderninho, sem levantar os olhos.",
-      "tell_low": "Rosa guarda o caderninho no bolso."
-    },
-    {
-      "id": "duke", "name": "Duke, o mecânico aposentado", "style": "specialist",
-      "budget": 3000, "specialty_tags": ["mechanic"],
-      "accuracy_specialty": 0.15, "accuracy_other": 0.5,
-      "max_share_specialty": 0.85, "max_share_other": 0.45,
-      "min_estimate": 0, "eagerness": 0.6, "jump_factor": 1.0,
-      "tell_high": "Duke se agacha para ver melhor o fundo do depósito.",
-      "tell_low": "Duke cruza os braços e balança a cabeça."
-    }
+    {"id": "earl", "name": "Earl, o colecionador rico", "style": "collector", "budget": 5000, "specialty_tags": ["musician"], "accuracy_specialty": 0.1, "accuracy_other": 0.6, "max_share_specialty": 0.95, "max_share_other": 0.3, "min_estimate": 0, "eagerness": 0.5, "jump_factor": 1.0, "tell_high": "Earl fica um bom tempo olhando e ajeita o chapéu.", "tell_low": "Earl boceja e olha o relógio."},
+    {"id": "vic", "name": "Vic, o blefador", "style": "bluffer", "budget": 2000, "specialty_tags": [], "accuracy_specialty": 0.5, "accuracy_other": 0.5, "max_share_specialty": 0.55, "max_share_other": 0.55, "min_estimate": 0, "eagerness": 0.9, "jump_factor": 1.6, "tell_high": "Vic esfrega as mãos e fala alto: \"Esse é meu!\"", "tell_low": "Vic esfrega as mãos e fala alto: \"Esse é meu!\""},
+    {"id": "rosa", "name": "Rosa, a revendedora esperta", "style": "smart", "budget": 4000, "specialty_tags": ["toy_collector", "musician", "mechanic"], "accuracy_specialty": 0.25, "accuracy_other": 0.25, "max_share_specialty": 0.75, "max_share_other": 0.75, "min_estimate": 1200, "eagerness": 0.6, "jump_factor": 0.8, "tell_high": "Rosa anota alguma coisa no caderninho, sem levantar os olhos.", "tell_low": "Rosa guarda o caderninho no bolso."},
+    {"id": "duke", "name": "Duke, o mecânico aposentado", "style": "specialist", "budget": 3000, "specialty_tags": ["mechanic"], "accuracy_specialty": 0.15, "accuracy_other": 0.5, "max_share_specialty": 0.85, "max_share_other": 0.45, "min_estimate": 0, "eagerness": 0.6, "jump_factor": 1.0, "tell_high": "Duke se agacha para ver melhor o fundo do depósito.", "tell_low": "Duke cruza os braços e balança a cabeça."},
+    {"id": "tania", "name": "Tânia, a dona de sebo", "style": "smart", "city": "rio", "budget": 4000, "specialty_tags": ["rio_samba"], "accuracy_specialty": 0.15, "accuracy_other": 0.4, "max_share_specialty": 0.85, "max_share_other": 0.5, "min_estimate": 0, "eagerness": 0.7, "jump_factor": 1.0, "tell_high": "Tânia tira os óculos do bolso da camisa e chega mais perto.", "tell_low": "Tânia comenta o calor e volta para a sombra."},
+    {"id": "jorge", "name": "Jorge, o camelô de antiguidades", "style": "bluffer", "city": "rio", "budget": 2500, "specialty_tags": ["rio_fan"], "accuracy_specialty": 0.2, "accuracy_other": 0.55, "max_share_specialty": 0.8, "max_share_other": 0.5, "min_estimate": 0, "eagerness": 0.95, "jump_factor": 1.5, "tell_high": "Jorge assobia baixinho e já faz conta nos dedos.", "tell_low": "Jorge assobia baixinho e já faz conta nos dedos."},
+    {"id": "somchai", "name": "Somchai, o relojoeiro", "style": "specialist", "city": "bangkok", "budget": 4500, "specialty_tags": ["bkk_photo"], "accuracy_specialty": 0.1, "accuracy_other": 0.45, "max_share_specialty": 0.9, "max_share_other": 0.45, "min_estimate": 0, "eagerness": 0.6, "jump_factor": 1.0, "sealed_shade": [0.75, 0.95], "tell_high": "Somchai examina uma lente contra a luz por muito tempo.", "tell_low": "Somchai dobra a lista do leilão e guarda no bolso."},
+    {"id": "malee", "name": "Malee, a decoradora", "style": "smart", "city": "bangkok", "budget": 3500, "specialty_tags": ["bkk_silk"], "accuracy_specialty": 0.15, "accuracy_other": 0.35, "max_share_specialty": 0.85, "max_share_other": 0.55, "min_estimate": 800, "eagerness": 0.6, "jump_factor": 0.8, "sealed_shade": [0.6, 0.85], "tell_high": "Malee fotografa o depósito com o celular, discreta.", "tell_low": "Malee sorri educada e segue para o próximo."}
   ]
 }

@@ -1,0 +1,40 @@
+{
+  "_comment": "O Porão: loja clandestina que abre à noite nos fundos de uma lavanderia. Só aceita dinheiro do jogo. Tudo o que se compra vale para o dia seguinte e nunca vale no leilão do dia (todos jogam com o mesmo kit). unlock_day = a partir de que dia a porta abre (no protótipo, cedo para dar para testar; no jogo final, semana 2, depois do bilhete achado num lote). price: base * (1 + wealth_raise por cada wealth_step de dinheiro), no máximo max_mult vezes, arredondado em round_to. weekly_limit = quantas vezes por semana. effect: extra_bid = lances a mais em cada lote; long_peek = multiplica o tempo de espiar; rival_file = mostra orçamento e especialidade de um rival; catalog = mostra os donos dos depósitos de amanhã; private_invite = um lote a mais no fim do dia, com mais chance de raro e rivais com todo o dinheiro; ticket_discount = desconto na próxima passagem; rumor = uma pista que às vezes é falsa.",
+  "unlock_day": 2,
+  "wealth_step": 5000,
+  "wealth_raise": 0.25,
+  "max_mult": 3.0,
+  "round_to": 10,
+  "long_peek_mult": 2.0,
+  "private_pity": 0.35,
+  "ticket_discount": 0.3,
+  "goods": [
+    {"id": "extra_bid", "name": "Lance extra", "base_price": 300, "weekly_limit": 2, "effect": "extra_bid",
+     "desc": "Amanhã, um lance a mais em cada lote, além dos 7."},
+    {"id": "long_peek", "name": "Espiada longa", "base_price": 120, "weekly_limit": 3, "effect": "long_peek",
+     "desc": "Amanhã, o dobro do tempo para olhar cada depósito."},
+    {"id": "rival_file", "name": "Ficha do rival", "base_price": 250, "weekly_limit": 2, "effect": "rival_file",
+     "desc": "Amanhã, você vê quanto dinheiro um rival tem e do que ele entende."},
+    {"id": "catalog", "name": "Catálogo antecipado", "base_price": 600, "weekly_limit": 1, "effect": "catalog",
+     "desc": "Mostra agora de quem são os depósitos de amanhã, nesta cidade."},
+    {"id": "private_invite", "name": "Convite para leilão privado", "base_price": 1500, "weekly_limit": 1, "effect": "private_invite",
+     "desc": "Amanhã, um lote a mais no fim do dia: mais chance de item raro, mas os rivais vêm com todo o dinheiro."},
+    {"id": "ticket_discount", "name": "Passagem com desconto", "base_price": 500, "weekly_limit": 1, "effect": "ticket_discount",
+     "desc": "A próxima passagem sai 30% mais barata."},
+    {"id": "rumor", "name": "Boato", "base_price": 50, "weekly_limit": 3, "effect": "rumor",
+     "desc": "Uma pista sobre o sumiço do tio Ray. Às vezes é mentira."}
+  ],
+  "rumors": [
+    {"text": "\"Seu tio comprava sempre os depósitos mais baratos. Nunca pelo que tinha dentro.\"", "true": true},
+    {"text": "\"Tem um depósito que ninguém abre faz dez anos. O número é 13.\"", "true": true},
+    {"text": "\"O Ray fugiu com o dinheiro de um cliente. Todo mundo sabe.\"", "true": false},
+    {"text": "\"A rede de depósitos manda alguém ver quem compra os lotes de gente sumida.\"", "true": true},
+    {"text": "\"Ouvi dizer que o Earl é sócio da rede. Ou era o Duke?\"", "true": false},
+    {"text": "\"Seu tio deixou fitas gravadas. Procure nas caixas de som, não nas caixas de fita.\"", "true": true}
+  ],
+  "lines": {
+    "closed": "Uma porta sem placa nos fundos da lavanderia. Hoje ninguém atende.",
+    "welcome": "A Corretora não levanta os olhos do livro-caixa. \"O Ray também vinha a esta hora. Escolha logo.\"",
+    "daily": "\"Hoje não. No leilão do dia todo mundo joga com as mesmas armas.\""
+  }
+}
