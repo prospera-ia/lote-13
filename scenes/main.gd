@@ -155,12 +155,12 @@ func _build_bid_row(root: Control) -> void:
 	_bid_row.add_child(_bids_label)
 	var raises: Array = _session.config.get("quick_bid_raises", [0.1, 0.25, 0.5])
 	for i in raises.size():
-		var b := _small_button(_bid_row, 250)
+		var b := _bid_button(_bid_row, 250)
 		b.pressed.connect(_on_quick_bid.bind(float(raises[i])))
 		_quick_buttons.append(b)
-	_custom_button = _small_button(_bid_row, 230)
+	_custom_button = _bid_button(_bid_row, 230)
 	_custom_button.pressed.connect(_open_custom_bid)
-	_token_button = _small_button(_bid_row, 330)
+	_token_button = _bid_button(_bid_row, 330)
 	_token_button.pressed.connect(_on_token_pressed)
 
 	_custom_row = HBoxContainer.new()
@@ -178,10 +178,10 @@ func _build_bid_row(root: Control) -> void:
 	_bid_box.get_line_edit().add_theme_font_size_override("font_size", 30)
 	_bid_box.get_line_edit().text_submitted.connect(func(_t: String) -> void: _confirm_custom_bid())
 	_custom_row.add_child(_bid_box)
-	var ok := _small_button(_custom_row, 260)
+	var ok := _bid_button(_custom_row, 260)
 	ok.text = "Confirmar  [Enter]"
 	ok.pressed.connect(_confirm_custom_bid)
-	var cancel := _small_button(_custom_row, 220)
+	var cancel := _bid_button(_custom_row, 220)
 	cancel.text = "Cancelar  [Esc]"
 	cancel.pressed.connect(_close_custom_bid)
 	_custom_label = _label(26, Color("#f2b01e"))
@@ -189,7 +189,7 @@ func _build_bid_row(root: Control) -> void:
 	_custom_row.add_child(_custom_label)
 
 
-func _small_button(parent: Control, width: int) -> Button:
+func _bid_button(parent: Control, width: int) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(width, 60)
 	b.add_theme_font_size_override("font_size", 24)
