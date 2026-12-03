@@ -47,6 +47,7 @@ var _custom_label: Label
 var _custom_open := false
 var _custom_left := 0.0
 var _bids_label: Label
+var _table_label: Label  ## caixa e lances restantes de cada um na mesa, para o jogador ver que é justo
 var _token_button: Button
 
 
@@ -145,6 +146,11 @@ func _build_ui() -> void:
 ## Linhas do leilão. Os botões de lance rápido são a forma principal de dar lance (não exigem digitar);
 ## "Outro valor" abre um campo e pausa o leilão por alguns segundos para o jogador digitar com calma.
 func _build_bid_row(root: Control) -> void:
+	_table_label = _label(22, Color("#cdbb98"))
+	_table_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_table_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_table_label.visible = false
+	root.add_child(_table_label)
 	_bid_row = HBoxContainer.new()
 	_bid_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_bid_row.add_theme_constant_override("separation", 16)
@@ -271,6 +277,7 @@ func _set_buttons(main_text: String, second_text: String = "") -> void:
 	_second_button.text = second_text
 	_second_button.visible = second_text != ""
 	_bid_row.visible = _phase == Phase.AUCTION and not _player_out and not _custom_open
+	_table_label.visible = _phase == Phase.AUCTION
 	_custom_row.visible = _phase == Phase.AUCTION and _custom_open
 
 
@@ -344,6 +351,17 @@ func _start_auction() -> void:
 	_refresh_auction()
 
 
+## "Você: US$ 1.200 · 5 lances  |  Earl: US$ 2.000 · 7 lances ..." — o dinheiro que cada um ainda
+## pode gastar hoje e os lances que restam neste lote. Todos seguem as mesmas regras, e o jogador vê isso.
+func _table_text() -> String:
+	var a = _session.auction
+	var parts: Array = ["Você: %s · restam %d lances" % [_money(_session.money), a.bids_left(Auction.PLAYER)]]
+	for r in _session.rivals:
+		var first: String = r.display_name().split(",")[0]
+		parts.append("%s: %s · restam %d" % [first, _money(maxi(r.budget_left, 0)), a.bids_left(r.id())])
+	return "   |   ".join(parts)
+
+
 func _refresh_auction() -> void:
 	var a = _session.auction
 	if a.leader == "":
@@ -367,6 +385,7 @@ func _refresh_auction() -> void:
 	elif minimum > _session.money:
 		_main_button.text = "Dinheiro insuficiente"
 	_bids_label.text = "Restam %d de %d lances" % [left, a.max_bids() + a.player_extra_bids]
+	_table_label.text = _table_text()
 	var raises: Array = _session.config.get("quick_bid_raises", [0.1, 0.25, 0.5])
 	for i in _quick_buttons.size():
 		var amount: int = a.quick_bid_amount(float(raises[i]))

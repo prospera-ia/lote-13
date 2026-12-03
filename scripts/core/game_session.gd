@@ -83,6 +83,10 @@ func settle_auction() -> void:
 	}
 	if player_won():
 		money -= auction.price
+	elif auction.leader != "":
+		for r in rivals:
+			if r.id() == auction.leader:
+				r.resell_later(int(lot["total_value"]), float(config.get("rival_resale_rate", 0.7)))
 	day_log.append(entry)
 
 
@@ -126,8 +130,10 @@ func rival_budget_cap() -> int:
 
 func _reset_rivals() -> void:
 	var cap := rival_budget_cap()
+	var share := float(config.get("rival_sell_share_per_day", 1.0))
+	var floor_share := float(config.get("rival_min_cash_share", 0.0))
 	for r in rivals:
-		r.reset_day(cap)
+		r.reset_day(cap, share, floor_share)
 
 
 func rival_name(rival_id: String) -> String:
